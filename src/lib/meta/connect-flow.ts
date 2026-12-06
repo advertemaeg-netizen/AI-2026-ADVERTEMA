@@ -1,7 +1,7 @@
 import 'server-only'
 import type { SupabaseClient } from '@supabase/supabase-js'
 import { appOrigin } from '@/lib/app-url'
-import { INSTAGRAM_FIELDS, PAGE_FIELDS, instagramMessagesBlocked, pageOffered, subscribe, type ConnectOption, type PageGrant } from '@/lib/meta/connect'
+import { INSTAGRAM_ESSENTIAL_FIELDS, INSTAGRAM_FIELDS, PAGE_ESSENTIAL_FIELDS, PAGE_FIELDS, instagramMessagesBlocked, pageOffered, subscribe, type ConnectOption, type PageGrant } from '@/lib/meta/connect'
 import type { ConnectStatus, PickerAvailability } from '@/lib/types/meta-connect'
 
 /**
@@ -96,9 +96,9 @@ export async function attachToken({
   const { error } = await admin.from('channel_secrets').upsert({ channel_id: channelId, access_token: token }, { onConflict: 'channel_id' })
   if (error) throw new Error(`channel_secrets: ${error.code}`)
   const fields = type === 'facebook' ? PAGE_FIELDS : INSTAGRAM_FIELDS
-  const subscription = await subscribe({ objectId: externalId, token, fields, appId })
+  const subscription = await subscribe({ objectId: externalId, token, fields, essential: type === 'facebook' ? PAGE_ESSENTIAL_FIELDS : INSTAGRAM_ESSENTIAL_FIELDS, appId })
   const messagesBlocked = type === 'instagram' ? (await instagramMessagesBlocked({ igId: externalId, token })) === true : false
-  console.info('[meta/connect] attached', { channelId, type, subscribed: subscription.kind === 'subscribed', messagesBlocked })
+  console.info('[meta/connect] attached', { channelId, type, subscribed: subscription.kind === 'subscribed', missingFields: subscription.kind === 'subscribed' ? subscription.missing : [], messagesBlocked })
   return { subscribed: subscription.kind === 'subscribed', messagesBlocked }
 }
 

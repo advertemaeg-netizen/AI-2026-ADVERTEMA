@@ -63,10 +63,8 @@ export const REQUIRED_SCOPES = [
   // Added 2026-11-09, before any clinic was live: the configuration must ask for it
   // first, or no login can grant it and every connect is refused
   'pages_manage_engagement',
-  'pages_read_engagement',
   'pages_read_user_content',
   'instagram_basic',
-  'instagram_manage_comments',
   'instagram_manage_messages',
 ] as const
 
@@ -74,6 +72,15 @@ export const REQUIRED_SCOPES = [
 export const PAGE_FIELDS = ['feed', 'messages', 'message_echoes', 'message_reactions'] as const
 /** Instagram: proven 2026-11-04 and 2026-11-05 */
 export const INSTAGRAM_FIELDS = ['messages', 'comments'] as const
+/**
+ * The fields a connect cannot go on without. A Page: `messages` (inbound) and
+ * `message_echoes` (a person's reply from the Page inbox: without it the bot
+ * can answer over staff, and nothing says so). An Instagram account:
+ * `messages`. The rest (feed, comments, reactions) are logged when missing,
+ * not refused: the comments path fails closed on its own.
+ */
+export const PAGE_ESSENTIAL_FIELDS = ['messages', 'message_echoes'] as const
+export const INSTAGRAM_ESSENTIAL_FIELDS = ['messages'] as const
 
 /** A Page as the grant shows it. `tasks` null when the field is absent */
 export type PageGrant = {
@@ -336,14 +343,15 @@ export async function verifyAccess({ objectId, token }: { objectId: string; toke
   return false
 }
 
-export type SubscribeResult = { kind: 'subscribed' } | { kind: 'failed'; step: 'subscribe' | 'read'; status: number | null; code: number | null }
+export type SubscribeResult = { kind: 'subscribed'; missing: string[] } | { kind: 'failed'; step: 'subscribe' | 'read'; status: number | null; code: number | null }
 
 /**
  * Callback step 5: POST then GET {id}/subscribed_apps. The GET is the check:
- * it must list every field. A Page answers with one entry per app (ours by
+ * it must list every essential field (a missing other one is logged and
+ * returned in `missing`). A Page answers with one entry per app (ours by
  * id); an Instagram account with its subscription to the calling app.
  */
-export async function subscribe({ objectId, token, fields, appId }: { objectId: string; token: string; fields: readonly string[]; appId: string }): Promise<SubscribeResult> {
+export async function subscribe({ objectId, token, fields, essential = fields, appId }: { objectId: string; token: string; fields: readonly string[]; essential?: readonly string[]; appId: string }): Promise<SubscribeResult> {
   const post = await call(`${objectId}/subscribed_apps`, { token, form: { subscribed_fields: fields.join(',') } })
   if (!post.ok || post.body.success !== true) {
     const status = post.ok ? null : post.status
@@ -360,12 +368,13 @@ export async function subscribe({ objectId, token, fields, appId }: { objectId: 
   const ours = entries.find((entry) => String(entry.id) === appId) ?? (entries.length === 1 && entries[0].id === undefined ? entries[0] : undefined)
   const subscribed = Array.isArray(ours?.subscribed_fields) ? (ours.subscribed_fields as unknown[]) : []
   const missing = fields.filter((field) => !subscribed.includes(field))
-  if (missing.length > 0) {
+  if (missing.some((field) => essential.includes(field))) {
     console.warn('[meta/connect] subscription incomplete', { objectId, missing })
     return { kind: 'failed', step: 'read', status: null, code: null }
   }
+  if (missing.length > 0) console.warn('[meta/connect] subscription without non-essential fields', { objectId, missing })
   console.info('[meta/connect] subscribed', { objectId, fields })
-  return { kind: 'subscribed' }
+  return { kind: 'subscribed', missing }
 }
 
 /**
