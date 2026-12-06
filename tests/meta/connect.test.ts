@@ -76,7 +76,20 @@ const carriedPage = (): RawPage => ({ id: PAGE, name: 'عيادة النور', a
  * list unless a test says otherwise (in DEUTSCHHACK it was empty while
  * assigned_pages had the Page). `pageSize`: rows per page of either list.
  */
-type Meta = { pages: RawPage[]; accounts: RawPage[] | null; pageSize: number; scopes: string[]; igBlocked: boolean; verifyFails: boolean }
+/**
+ * `pageToken`: debug_token's answer for the Page token (type PAGE); `verifyMessage`:
+ * the error message of a refused node read (`verifyFails`)
+ */
+type Meta = {
+  pages: RawPage[]
+  accounts: RawPage[] | null
+  pageSize: number
+  scopes: string[]
+  igBlocked: boolean
+  verifyFails: boolean
+  verifyMessage: string | null
+  pageToken: { is_valid: boolean; app_id: string; profile_id: string } | null
+}
 let meta: Meta
 const SYSTEM_USER = '122093772141549073'
 
@@ -94,13 +107,21 @@ function listAnswer(rows: RawPage[], call: GraphCall) {
 function graph(call: GraphCall): Response {
   const path = new URL(call.url).pathname.replace(/^\/v\d+\.\d+\//, '')
   if (path === 'oauth/access_token') return Response.json({ access_token: SYSTEM_TOKEN, token_type: 'bearer' })
-  if (path === 'debug_token') return Response.json({ data: { is_valid: true, app_id: APP_ID, type: 'SYSTEM_USER', expires_at: 0, scopes: meta.scopes } })
+  if (path === 'debug_token') {
+    if (call.body.input_token === PAGE_TOKEN) return Response.json({ data: { ...(meta.pageToken ?? { is_valid: true, app_id: APP_ID, profile_id: PAGE }), type: 'PAGE', expires_at: 0, scopes: meta.scopes } })
+    return Response.json({ data: { is_valid: true, app_id: APP_ID, type: 'SYSTEM_USER', expires_at: 0, scopes: meta.scopes } })
+  }
   if (path === 'me') return Response.json({ id: SYSTEM_USER })
   if (path === `${SYSTEM_USER}/assigned_pages`) return listAnswer(meta.pages, call)
   if (path === 'me/accounts') return listAnswer(meta.accounts ?? meta.pages, call)
   const [objectId, edge] = path.split('/')
   // The read that verifies a token just before it is stored
   if (!edge && call.method === 'GET') {
+    // As Meta refuses it without pages_read_engagement, which the configuration does not ask for (2026-12-06)
+    if (call.headers.authorization === `Bearer ${PAGE_TOKEN}`) {
+      return Response.json({ error: { code: 10, message: "(#10) This endpoint requires the 'pages_read_engagement' permission or the 'Page Public Content Access' feature." } }, { status: 403 })
+    }
+    if (meta.verifyFails && meta.verifyMessage !== null) return Response.json({ error: { code: 10, message: meta.verifyMessage } }, { status: 403 })
     return meta.verifyFails ? Response.json({ error: { code: 190, error_subcode: 33, message: `Unsupported get request. Object with ID '${objectId}' does not exist. Token ${SYSTEM_TOKEN}${SYSTEM_TOKEN}`, error_user_msg: 'shown to a person' } }, { status: 400 }) : Response.json({ id: objectId })
   }
   if (edge === 'subscribed_apps' && call.method === 'POST') return Response.json({ success: true })
@@ -136,7 +157,7 @@ beforeEach(async () => {
   }
   // The website channel, paused: its seat is free, so a pick of two fits the trial plan
   await admin.from('channels').update({ is_active: false }).eq('id', seeded.channelId)
-  meta = { pages: [carriedPage()], accounts: null, pageSize: 100, scopes: [...REQUIRED_SCOPES, 'public_profile'], igBlocked: false, verifyFails: false }
+  meta = { pages: [carriedPage()], accounts: null, pageSize: 100, scopes: [...REQUIRED_SCOPES, 'public_profile'], igBlocked: false, verifyFails: false, verifyMessage: null, pageToken: null }
   mockGraph(graph)
   signInAs(world.orgAdmin)
 })
@@ -352,6 +373,58 @@ describe('reading the grant', () => {
     meta.verifyFails = true
     expect(await completeMetaConnect(pendingId, world.clientId, { pageId: PAGE, messenger: false, instagram: true })).toEqual({ ok: false, status: 'metaError' })
     expect(await metaChannels()).toEqual([])
+  })
+
+  it('verifies a Page token with debug_token, never by reading the Page (Meta refuses that read without pages_read_engagement)', async () => {
+    meta.pages = [offeredPage()]
+    const pendingId = await loginToPicker()
+    expect(await completeMetaConnect(pendingId, world.clientId, { pageId: PAGE, messenger: true, instagram: false })).toEqual({ ok: true, status: 'connectedPaused' })
+    const [channel] = await metaChannels()
+    expect([channel.type, channel.external_id]).toEqual(['facebook', PAGE])
+    expect(await secretOf(channel.id)).toBe(PAGE_TOKEN)
+    const asked = graphCalls.filter((c) => c.url.endsWith('/debug_token') && c.body.input_token === PAGE_TOKEN)
+    expect(asked).toHaveLength(1)
+    // The Page token in the body, never the URL; our app token in the header
+    expect(asked[0].url).not.toContain(PAGE_TOKEN)
+    expect(asked[0].headers.authorization).toBe(`Bearer ${APP_ID}|secret-not-real`)
+    expect(graphCalls.some((c) => c.method === 'GET' && new URL(c.url).pathname.endsWith(`/${PAGE}`))).toBe(false)
+  })
+
+  for (const [why, answer] of [
+    ['bound to another Page', { is_valid: true, app_id: APP_ID, profile_id: '900000000000001' }],
+    ['no longer valid', { is_valid: false, app_id: APP_ID, profile_id: '' }],
+    ['issued to another app', { is_valid: true, app_id: '111111111111111', profile_id: '' }],
+  ] as const) {
+    it(`never stores a Page token ${why}: no channel, no secret`, async () => {
+      meta.pages = [offeredPage()]
+      meta.pageToken = { ...answer, profile_id: answer.profile_id || PAGE }
+      const pendingId = await loginToPicker()
+      const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+      try {
+        expect(await completeMetaConnect(pendingId, world.clientId, { pageId: PAGE, messenger: true, instagram: false })).toEqual({ ok: false, status: 'metaError' })
+        expect(warn.mock.calls.some((args) => args[0] === '[meta/connect] Page token rejected')).toBe(true)
+      } finally {
+        warn.mockRestore()
+      }
+      expect(await metaChannels()).toEqual([])
+    })
+  }
+
+  it('logs the permission Meta names, and up to 500 characters of its message', async () => {
+    const pendingId = await loginToPicker()
+    meta.verifyFails = true
+    meta.verifyMessage = `(#10) This endpoint requires the 'pages_read_engagement' permission. Token ${SYSTEM_TOKEN}${SYSTEM_TOKEN} ${'x'.repeat(600)}`
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+    try {
+      await completeMetaConnect(pendingId, world.clientId, { pageId: PAGE, messenger: false, instagram: true })
+      const line = warn.mock.calls.find((args) => args[0] === '[meta/connect] token did not read its account')
+      const message = (line?.[1] as { message: string }).message
+      expect(message).toContain("'pages_read_engagement' permission")
+      expect(message).not.toContain(SYSTEM_TOKEN)
+      expect(message).toHaveLength(500)
+    } finally {
+      warn.mockRestore()
+    }
   })
 
   it('logs why Meta refused the read: its subcode and message, never a token or the user-facing text', async () => {

@@ -142,12 +142,15 @@ type Answer = { ok: true; body: Record<string, unknown> } | { ok: false; status:
  * Graph's error.message for the log: developer text written about the request
  * (never error_user_msg, which is shown to a person). Any run of 20 or more
  * token characters (a token, a code, an app secret, `id|secret`) is replaced,
- * and it is cut at 200 characters. Ids (15 to 17 digits) stay: they are what
- * the message is about.
+ * and it is cut at 500 characters. Ids (15 to 17 digits) stay: they are what
+ * the message is about. So does a run of only lowercase letters and
+ * underscores (a trailing period allowed): that is a permission's name, and
+ * `pages_read_engagement` (21) was redacted out of the very message that
+ * named it (2026-12-06). No token or secret is made of those alone.
  */
 function loggable(message: unknown): string | null {
   if (typeof message !== 'string') return null
-  return message.replace(/[A-Za-z0-9_|.~-]{20,}/g, '[redacted]').slice(0, 200)
+  return message.replace(/[A-Za-z0-9_|.~-]{20,}/g, (run) => (/^[a-z_]+\.*$/.test(run) ? run : '[redacted]')).slice(0, 500)
 }
 
 async function call(path: string, init: { token?: string; form?: Record<string, string>; query?: Record<string, string> } = {}): Promise<Answer> {
@@ -346,11 +349,44 @@ export async function readGrant(token: string): Promise<GrantRead> {
 }
 
 /**
- * Seen to work just now: the token reads the account it is about to be
- * stored for. Done where a token is stored and nowhere else: we never save a
- * token we have not just watched answer.
+ * Checked just now, where a token is stored and nowhere else: we never save a
+ * token Meta has not just vouched for.
+ *
+ * A PAGE TOKEN is checked with debug_token, not by reading the Page: Meta
+ * refuses the read of a Page node without pages_read_engagement, which the
+ * configuration does not ask for (2026-12-06). debug_token needs no user
+ * permission (our app token asks).
+ *   What it proves: Meta says, now, that the token is valid, was issued to
+ *   our app, and is a Page token for exactly this Page id (profile_id).
+ *   What it no longer proves: that the token can DO anything on the Page.
+ *   The old read was a working call; this is Meta's description of the
+ *   token. A valid Page token without messaging rights, or for a Page Meta
+ *   has restricted, passes here. The first call that uses the token is
+ *   subscribe() right after: subscribed_apps POST then GET.
+ *
+ * ANY OTHER TOKEN (an Instagram account's: the system user's token) is
+ * checked as before: it must read the account's node. debug_token has no
+ * profile_id for it to match against the Instagram id.
  */
 export async function verifyAccess({ objectId, token }: { objectId: string; token: string }): Promise<boolean> {
+  const appId = process.env.META_APP_ID
+  const appSecret = process.env.META_APP_SECRET
+  if (!appId || !appSecret) {
+    console.warn('[meta/connect] cannot verify a token: META_APP_ID or META_APP_SECRET unset', { objectId })
+    return false
+  }
+  const debug = await call('debug_token', { token: `${appId}|${appSecret}`, form: { method: 'GET', input_token: token } })
+  if (!debug.ok) {
+    failed('debug_token refused for a token about to be stored', debug, { objectId })
+    return false
+  }
+  const data = (debug.body.data ?? {}) as { is_valid?: unknown; app_id?: unknown; type?: unknown; profile_id?: unknown }
+  if (data.type === 'PAGE') {
+    if (data.is_valid === true && String(data.app_id) === appId && String(data.profile_id) === objectId) return true
+    console.warn('[meta/connect] Page token rejected', { objectId, isValid: data.is_valid, appMatches: String(data.app_id) === appId, profileMatches: String(data.profile_id) === objectId })
+    return false
+  }
+
   const answer = await call(objectId, { token, query: { fields: 'id' } })
   if (answer.ok && String(answer.body.id) === objectId) return true
   if (!answer.ok) failed('token did not read its account', answer, { objectId })
