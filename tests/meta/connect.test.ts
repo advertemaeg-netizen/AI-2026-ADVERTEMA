@@ -101,7 +101,7 @@ function graph(call: GraphCall): Response {
   const [objectId, edge] = path.split('/')
   // The read that verifies a token just before it is stored
   if (!edge && call.method === 'GET') {
-    return meta.verifyFails ? Response.json({ error: { code: 190, message: 'Invalid OAuth access token' } }, { status: 400 }) : Response.json({ id: objectId })
+    return meta.verifyFails ? Response.json({ error: { code: 190, error_subcode: 33, message: `Unsupported get request. Object with ID '${objectId}' does not exist. Token ${SYSTEM_TOKEN}${SYSTEM_TOKEN}`, error_user_msg: 'shown to a person' } }, { status: 400 }) : Response.json({ id: objectId })
   }
   if (edge === 'subscribed_apps' && call.method === 'POST') return Response.json({ success: true })
   if (edge === 'subscribed_apps') {
@@ -352,6 +352,23 @@ describe('reading the grant', () => {
     meta.verifyFails = true
     expect(await completeMetaConnect(pendingId, world.clientId, { pageId: PAGE, messenger: false, instagram: true })).toEqual({ ok: false, status: 'metaError' })
     expect(await metaChannels()).toEqual([])
+  })
+
+  it('logs why Meta refused the read: its subcode and message, never a token or the user-facing text', async () => {
+    const pendingId = await loginToPicker()
+    meta.verifyFails = true
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+    try {
+      await completeMetaConnect(pendingId, world.clientId, { pageId: PAGE, messenger: false, instagram: true })
+      const line = warn.mock.calls.find((args) => args[0] === '[meta/connect] token did not read its account')
+      expect(line?.[1]).toMatchObject({ status: 400, code: 190, subcode: 33 })
+      const shown = JSON.stringify(line)
+      expect(shown).toContain('does not exist')
+      expect(shown).not.toContain(SYSTEM_TOKEN)
+      expect(shown).not.toContain('shown to a person')
+    } finally {
+      warn.mockRestore()
+    }
   })
 })
 

@@ -135,7 +135,20 @@ export function dialogUrl({ appId, configId, redirectUri, state }: { appId: stri
   return url.toString()
 }
 
-type Answer = { ok: true; body: Record<string, unknown> } | { ok: false; status: number | null; code: number | null }
+/** `subcode` and `message` are Graph's error_subcode and error.message, the message cleaned by `loggable` */
+type Answer = { ok: true; body: Record<string, unknown> } | { ok: false; status: number | null; code: number | null; subcode?: number | null; message?: string | null }
+
+/**
+ * Graph's error.message for the log: developer text written about the request
+ * (never error_user_msg, which is shown to a person). Any run of 20 or more
+ * token characters (a token, a code, an app secret, `id|secret`) is replaced,
+ * and it is cut at 200 characters. Ids (15 to 17 digits) stay: they are what
+ * the message is about.
+ */
+function loggable(message: unknown): string | null {
+  if (typeof message !== 'string') return null
+  return message.replace(/[A-Za-z0-9_|.~-]{20,}/g, '[redacted]').slice(0, 200)
+}
 
 async function call(path: string, init: { token?: string; form?: Record<string, string>; query?: Record<string, string> } = {}): Promise<Answer> {
   const url = new URL(`${GRAPH}/${path}`)
@@ -157,7 +170,9 @@ async function call(path: string, init: { token?: string; form?: Record<string, 
   const body = (await response.json().catch(() => ({}))) as Record<string, unknown> & { error?: { code?: unknown } }
   if (!response.ok || body.error) {
     const code = typeof body.error?.code === 'number' ? body.error.code : null
-    return { ok: false, status: response.status, code }
+    const error = body.error as { error_subcode?: unknown; message?: unknown } | undefined
+    const subcode = typeof error?.error_subcode === 'number' ? error.error_subcode : null
+    return { ok: false, status: response.status, code, subcode, message: loggable(error?.message) }
   }
   return { ok: true, body }
 }
@@ -166,7 +181,7 @@ async function call(path: string, init: { token?: string; form?: Record<string, 
 export const connectGraph = call
 
 function failed(log: string, answer: Extract<Answer, { ok: false }>, extra: Record<string, unknown> = {}) {
-  console.warn(`[meta/connect] ${log}`, { status: answer.status, code: answer.code, ...extra })
+  console.warn(`[meta/connect] ${log}`, { status: answer.status, code: answer.code, subcode: answer.subcode ?? null, message: answer.message ?? null, ...extra })
 }
 
 /**
