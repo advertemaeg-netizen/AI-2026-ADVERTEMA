@@ -171,7 +171,7 @@ export function DashboardShell({
         {/* No padding beside the logo: its margin is its clear space, and lines it up with the nav */}
         <div className={cn('pe-6 border-b flex items-center justify-between', inSheet && 'pe-14')}>
           <Link href="/dashboard" onClick={closeMenu}>
-            <BrandLogo className="text-foreground" />
+            <BrandLogo className="text-turq" />
           </Link>
           {/* Phones have it in the top bar */}
           {!inSheet && <LanguageSwitcher />}
@@ -256,7 +256,7 @@ export function DashboardShell({
         <div className="flex min-h-0 flex-1 flex-col">{sidebar(true)}</div>
       </MobileTopBar>
       <div className="flex min-h-0 flex-1 print:block">
-        <aside className="glass-solid w-64 border-e flex flex-col print:hidden max-md:hidden">
+        <aside className="surface-ink w-64 border-e flex flex-col print:hidden max-md:hidden">
           {sidebar(false)}
         </aside>
 

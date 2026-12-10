@@ -141,7 +141,7 @@ function ReplyForm({ comment, onClose }: { comment: CommentItem; onClose: () => 
         <Button type="button" variant="ghost" size="sm" onClick={onClose} disabled={isSending}>
           {tCommon('cancel')}
         </Button>
-        <Button type="submit" size="sm" disabled={!draft.trim() || tooLong || isSending}>
+        <Button type="submit" variant="action" size="sm" disabled={!draft.trim() || tooLong || isSending}>
           <SendHorizontal data-icon="inline-start" className="rtl:rotate-180" />
           {isSending ? t('reply.sending') : t('reply.send')}
         </Button>

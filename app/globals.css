@@ -6,213 +6,166 @@
 
 /*
  * DESIGN TOKENS — the only place a colour, radius, shadow or motion value is
- * written. Components use the semantic names below (bg-primary, text-brand,
+ * written. Components use the semantic names below (bg-primary, text-action,
  * duration-base…), never a literal. White mode only: the identity has no
- * dark specification, and none is derived.
+ * dark specification, and none is derived. The dark sidebar is part of it.
  *
- * Brand v3 (25 October 2026, the owner's warm table: seven colours). Contrast
- * measured against Soft White, the ground (WCAG 2.x):
- *   black    #111111  17.33 — the logo, headings, text, the primary button
- *   white on black    18.88 — the only white text in the system. White on any
- *                     warm palette colour measures 1.1–2.3: never.
- *   butter   #F9DB8D  1.24 as text → a FILL only (selection, the signature),
- *                     black on it 13.98. Never a data or a warning colour.
- *   apricot  #FDBB78  1.54 as text → the gradient and fills; black on it 11.29
- *   peach    #FD9E72  1.87 as text → the gradient's touches; black on it 9.27
- * Data and accent text need darker companions (below): the table's warm
- * colours are all lighter than 3:1 on a card.
+ * The identity (December 2026): docs/brand/. Its values are copied below as
+ * they stand in docs/brand/brand-tokens.css; one name differs, --muted there
+ * is --brand-muted here, because --muted is already the component fill.
+ * Contrast (WCAG 2.x), on white / the ground:
+ *   ink    #031E25  17.27 / 16.15 — text, the primary button, the sidebar
+ *   turq   #00F5DF   1.39 /  1.30 as text → a FILL only; ink on it 12.44
+ *   muted  #6B8086   4.15 /  3.88 → never body text: --brand-muted-text is
+ * Measure after any change: python3 scripts/palette-check.py
  */
 :root {
-  /* Palette: the owner's table, by name */
-  --palette-black: #111111; /* Mudrik Black: the logo, headings, buttons */
-  --palette-white: #f5f5f6; /* Soft White: the ground of site and dashboard */
-  --palette-cream: #f5ebcd; /* Warm Cream: warm grounds, the featured card */
-  --palette-butter: #f9db8d; /* Butter Yellow: the identity's accent, a fill */
-  --palette-apricot: #fdbb78; /* Golden Apricot: the gradient and elements */
-  --palette-peach: #fd9e72; /* Soft Peach: the gradient's touches */
-  --palette-gray: #e7e5df; /* Warm Gray: neutral elements, tracks, inputs */
-  --palette-surface: #fdfcfa; /* a warm white for solid surfaces (menus, popovers) */
+  /* docs/brand/brand-tokens.css */
+  --ink: #031E25;
+  --turq: #00F5DF;
+  --mist: #F1FFFD;
+  --white: #FFFFFF;
+  --green: #1CA565;
+  --rose: #D94E68;
+  --amber: #E19C21;
+  --blue: #397DDD;
+  --violet: #9D5EC2;
 
-  /*
-   * Derived, for data only: the table's warm colours are fills, and none of
-   * them clears 3:1 on a card, so charts take their deeper relatives. On a
-   * card: terracotta 4.54, amber 3.64, taupe 4.50. Alerts keep their own
-   * state colours (below); these never signal.
-   */
-  --palette-terracotta: #c94f22; /* peach, deepened */
-  --palette-amber: #b7791f; /* apricot, deepened */
-  --palette-taupe: #7d766a; /* warm gray, deepened */
+  --bg: #F4F8F9;
+  --line: #E6EDEF;
+  --line-soft: #EFF4F5;
+  --brand-muted: #6B8086; /* fills and borders */
+  --muted-2: #93A5AA; /* field borders; secondary text on ink (6.74) */
 
-  /* Cream → butter → apricot → peach, the warm run. Black on its deepest point 9.27, muted text 4.31 */
-  --brand-gradient: linear-gradient(35deg, var(--palette-cream) 0%, var(--palette-butter) 38%, var(--palette-apricot) 72%, var(--palette-peach) 100%);
+  --green-s: #E6F6EE;
+  --rose-s: #FBEBEE;
+  --amber-s: #FDF2DE;
+  --blue-s: #E9F1FC;
+  --violet-s: #F2E9F8;
+  --turq-s: #DFFCF8;
 
-  /*
-   * The field behind site and dashboard. Two fixed layers on <body>: a still
-   * base and a layer of colour blooms that drifts slowly (transform only,
-   * composited). Muted text (#4f4a42) must keep 4.5:1 on its darkest point,
-   * so over Soft White: cream and butter may reach 100% (6.50 at worst),
-   * apricot 85% (5.61), peach 60% (5.54). Page titles and their subtitles sit
-   * on the bare field.
-   */
-  --field-base: linear-gradient(135deg, var(--palette-cream) 0%, var(--palette-white) 42%, #fbf4e6 70%, #fbe9d6 100%);
-  --field-blooms:
-    radial-gradient(34% 30% at 18% 22%, color-mix(in srgb, var(--palette-butter) 90%, transparent), transparent 70%),
-    radial-gradient(30% 28% at 82% 18%, color-mix(in srgb, var(--palette-apricot) 70%, transparent), transparent 70%),
-    radial-gradient(32% 30% at 72% 80%, color-mix(in srgb, var(--palette-peach) 55%, transparent), transparent 72%),
-    radial-gradient(36% 32% at 24% 84%, color-mix(in srgb, var(--palette-cream) 100%, transparent), transparent 70%),
-    radial-gradient(28% 26% at 52% 48%, rgb(255 255 255 / 0.6), transparent 70%);
+  --r-sm: 10px;
+  --r: 14px;
+  --r-lg: 20px;
+  --r-pill: 999px;
+  --sbw: 250px; /* not used: the sidebar keeps its 256px */
+  --shadow: 0 1px 2px rgba(3, 30, 37, .04), 0 8px 24px rgba(3, 30, 37, .05);
+
+  /* Not in the token file. Secondary TEXT: --brand-muted's hue, darker (6.67 white, 6.24 ground, ≥5.6 on every light fill) */
+  --brand-muted-text: #4F5F63;
+  /* From the approved preview: tag text on the tints (4.5+ on its own), and the sidebar's raised ink */
+  --green-ink: #117A4A;
+  --rose-ink: #B23A51;
+  --amber-ink: #8A6318;
+  --blue-ink: #2A62B4;
+  --ink-raised: #0B2F37;
 
   /* Surfaces */
-  --background: var(--palette-white);
-  --foreground: var(--palette-black); /* 17.33 */
-  /* Cards are glass without blur: white over the field, which is only ever
-     lighter than the field, so every contrast on the field holds on a card */
-  --card: rgb(255 255 255 / 0.62);
-  --card-foreground: var(--palette-black);
-  --popover: var(--palette-surface);
-  --popover-foreground: var(--palette-black);
-  --muted: var(--palette-gray);
-  --muted-foreground: #4f4a42; /* warm: 8.06 on the ground, 8.78 on a card, 7.38 on cream, 4.31 on full peach */
-  --secondary: var(--palette-gray);
-  --secondary-foreground: var(--palette-black);
-  /* Cream: the featured card, hover rows, the nav's hover */
-  --accent: var(--palette-cream);
-  --accent-foreground: var(--palette-black);
-  --border: #cbc6b8; /* warm: 1.57 on the ground, 1.71 on a card. The gray (1.07) is invisible */
-  --input: #b5afa0;
-  --ring: var(--palette-black);
+  --background: var(--bg);
+  --foreground: var(--ink);
+  --card: var(--white);
+  --card-foreground: var(--ink);
+  --popover: var(--white);
+  --popover-foreground: var(--ink);
+  --muted: var(--line);
+  --muted-foreground: var(--brand-muted-text);
+  --secondary: var(--line);
+  --secondary-foreground: var(--ink);
+  /* Hover rows and the nav's hover */
+  --accent: var(--line-soft);
+  --accent-foreground: var(--ink);
+  --border: var(--line);
+  --input: var(--muted-2);
+  --ring: var(--ink);
 
   /* Roles */
-  --primary: var(--palette-black);
-  --primary-strong: #000000; /* hover/pressed */
-  --primary-foreground: #ffffff; /* 18.88 */
-  /* Selection (the active nav item, tabs, a selected row): butter, the identity's accent, with black on it */
-  --brand: var(--palette-butter);
-  --brand-foreground: var(--palette-black); /* 13.98 */
-  --page-title: var(--palette-black);
+  --primary: var(--ink);
+  --primary-strong: var(--ink-raised); /* hover/pressed */
+  --primary-foreground: var(--white);
+  /* The one turquoise action of a screen: sign in, send */
+  --action: var(--turq);
+  --action-foreground: var(--ink);
+  /* Selection (tabs, a selected row, the current page): the pale turquoise */
+  --brand: var(--turq-s);
+  --brand-foreground: var(--ink);
+  --page-title: var(--ink);
 
   /*
-   * State tones (the guidelines' five, section 5 of the spec). Each has an
-   * ink (text and icons on the ground), a solid (bars, borders, washes) and a
-   * fill + fill-foreground pair (badges). Inks on the ground / on a card:
-   * positive 6.38/6.70, warning 6.34/6.66, critical 7.43/7.81, info
-   * 7.80/8.20. Hue is never the only signal: every state carries a name or a
-   * glyph. Yellow and coral are NOT warning colours.
+   * State tones. Each has an ink (text and icons), a solid (bars, borders,
+   * washes) and a fill + fill-foreground pair (badges). Hue is never the only
+   * signal: every state carries a name or a glyph. The reds are not the
+   * identity's: errors and deletion keep their own (white on it 8.31).
    */
-  --positive: #166534;
-  --positive-solid: #166534;
-  --positive-fill: #dcfce7;
-  --positive-fill-foreground: #166534; /* 6.49 */
-  --info: #1e40af;
-  --info-fill: #dbeafe;
-  --info-fill-foreground: #1e40af; /* 7.15 */
-  --warning: #92400e;
-  --warning-solid: #92400e;
-  --warning-fill: #fef3c7;
-  --warning-fill-foreground: #92400e; /* 6.37 */
+  --positive: var(--green-ink);
+  --positive-solid: var(--green);
+  --positive-fill: var(--green-s);
+  --positive-fill-foreground: var(--green-ink);
+  --info: var(--blue-ink);
+  --info-fill: var(--blue-s);
+  --info-fill-foreground: var(--blue-ink);
+  --warning: var(--amber-ink);
+  --warning-solid: var(--amber);
+  --warning-fill: var(--amber-s);
+  --warning-fill-foreground: var(--amber-ink);
   --critical: #991b1b;
   --critical-solid: #991b1b;
   --critical-fill: #fee2e2;
   --critical-fill-foreground: #991b1b; /* 6.80 */
-  --destructive: #991b1b; /* white on it 8.31 (danger buttons); black would be 1.5 */
+  --destructive: #991b1b;
   --destructive-foreground: #ffffff;
   --destructive-fill: #fee2e2;
   --destructive-fill-foreground: #991b1b; /* 6.80 */
-  --neutral: #4b5563;
-  --neutral-fill: #f3f4f6;
-  --neutral-fill-foreground: #4b5563; /* 6.87 */
+  --neutral: var(--brand-muted-text);
+  --neutral-fill: var(--line-soft);
+  --neutral-fill-foreground: var(--brand-muted-text);
 
   /*
-   * CHANNELS: who a conversation is with, and nothing else (the comments tab
-   * decisions, 7.3; chosen 2026-11-10, .scratch/comments-tab-choices.md).
-   * One colour per channel, on every glyph, chart, legend and row. They never
-   * signal state: a failure is --critical, never a channel's colour, and a
-   * channel is never drawn in a state tone. The brand's own hex where it
-   * clears 3:1 on a card; WhatsApp's own #25D366 measures 1.98 there, so it is
-   * deepened along its hue. On a card / the ground / the field's darkest:
-   *   whatsapp  4.25 / 3.90 / 3.59   (WhatsApp green #25D366, deepened)
-   *   facebook  4.82 / 4.43 / 4.07   (Meta's #0866FF: the Page, its comments and Messenger)
-   *   instagram 3.85 / 3.53 / 3.25   (Instagram's #FF0069)
-   *   website   18.88               (our black: the one channel that is ours)
-   * Against the state tones, CIEDE2000, normal / deuteranopia / protanopia:
-   * whatsapp-positive 14.0/13.0/14.6, instagram-critical 24.8/23.6/23.6,
-   * whatsapp-critical 65.1/13.1/25.1. The tightest channel pair is
-   * whatsapp-instagram under deuteranopia (9.9): their glyphs differ in shape
-   * and every legend names them, so colour is never the only carrier.
-   * Instagram against the neutral state tone under protanopia is closer
-   * still (6.9): neutral is only ever a badge with its own glyph and word.
-   * Measure after any change: python3 scripts/palette-check.py
+   * CHANNELS: who a conversation is with, one brand colour each: as the
+   * approved preview has them, except the website, which takes the violet so
+   * that it is not Facebook's blue. Some pairs still look alike to
+   * colour-blind eyes or in grey, and the green and rose are also state hues,
+   * so colour never carries a channel alone: every glyph has its own shape,
+   * every donut slice wears it and every legend names it.
    */
-  --channel-whatsapp: #178d48;
-  --channel-facebook: #0866ff;
-  --channel-instagram: #ff0069;
-  --channel-website: var(--palette-black);
+  --channel-whatsapp: var(--green);
+  --channel-facebook: var(--blue);
+  --channel-instagram: var(--rose);
+  --channel-website: var(--violet);
 
   /* Dialog and sheet backdrops */
-  --overlay: rgb(17 17 17 / 0.28);
+  --overlay: rgb(3 30 37 / 0.28);
 
   /*
-   * Categorical series: four, fixed order. On a ground this light five
-   * colours cannot each clear 3:1 against the ground AND against each other,
-   * so there is no fifth: a chart that needs more groups its tail as "other".
-   * Fills need 3:1 on the card (18.88, 4.54, 3.64, 4.50; amber is 2.89 on
-   * the bare gray, so charts stay on cards). Black is 4.2–5.2 from the other
-   * three; those three are one lightness (1.01–1.25) told apart by hue, so
-   * where two fills TOUCH (pie segments, stacked bars, overlapping areas)
-   * a 1px stroke in the card ground separates them. Text in a series colour
-   * only for 1 and 2 (≥4.5); 3 and 4 get black labels.
+   * Categorical series: four, fixed order; a chart that needs more groups its
+   * tail as "other". On white: ink 17.27, violet 4.36, blue 4.08, amber 2.34
+   * (under the 3:1 a fill should have: series 4 always carries a label).
+   * Text in a series colour only for 1; where two fills touch, a 1px stroke in
+   * the card ground separates them.
    */
-  --chart-1: var(--palette-black); /* 18.88 on a card */
-  --chart-2: var(--palette-terracotta); /* 4.54 */
-  --chart-3: var(--palette-amber); /* 3.64 */
-  --chart-4: var(--palette-taupe); /* 4.50 */
-  /* Funnel stages: black bars on the warm gray track (14.99 bar on track) */
-  --chart-funnel: var(--palette-black);
-  --chart-funnel-track: var(--palette-gray);
+  --chart-1: var(--ink);
+  --chart-2: var(--violet);
+  --chart-3: var(--blue);
+  --chart-4: var(--amber);
+  --chart-funnel: var(--ink);
+  --chart-funnel-track: var(--line);
 
-  /* Sidebar */
-  --sidebar: var(--palette-surface);
-  --sidebar-foreground: var(--palette-black);
-  --sidebar-primary: var(--primary);
-  --sidebar-primary-foreground: var(--primary-foreground);
-  --sidebar-accent: var(--accent);
-  --sidebar-accent-foreground: var(--palette-black);
-  --sidebar-border: var(--border);
-  --sidebar-ring: var(--ring);
+  /* Sidebar (dark: see .surface-ink) */
+  --sidebar: var(--ink);
+  --sidebar-foreground: var(--white);
+  --sidebar-primary: var(--turq);
+  --sidebar-primary-foreground: var(--ink);
+  --sidebar-accent: var(--ink-raised);
+  --sidebar-accent-foreground: var(--turq);
+  --sidebar-border: rgb(255 255 255 / 0.1);
+  --sidebar-ring: var(--turq);
 
-  /* Shape. Shadows carry a little warm brown, so glass floats on the field */
-  --radius: 0.75rem;
-  --shadow-card:
-    inset 0 1px 0 rgb(255 255 255 / 0.85),
-    0 1px 2px rgb(17 17 17 / 0.05),
-    0 10px 30px -18px rgb(120 78 30 / 0.28);
-  --shadow-raised: 0 18px 40px -18px rgb(120 78 30 / 0.38), 0 3px 8px -3px rgb(17 17 17 / 0.08);
-  /* The bloom a card or row casts when lifted; lives on a pseudo-element
-     whose opacity is what animates (see the lift utilities) */
-  --shadow-bloom: 0 28px 56px -22px rgb(120 78 30 / 0.42), 0 8px 18px -10px rgb(17 17 17 / 0.12);
-
-  /*
-   * Glass. Two kinds:
-   *   glass       blurred, for surfaces content scrolls UNDER (top bars,
-   *               dialogs, menus). Its fill is set by its worst backdrop, so
-   *               muted text keeps 4.5:1 over a black button: ≥ 0.78.
-   *   glass-solid translucent with no blur, for surfaces over the field only
-   *               (sidebars, cards). The field is smooth, so a blur would show
-   *               nothing there and cost frames; the field is light enough
-   *               that any fill keeps the contrast.
-   * Both carry a white hairline, an inner top highlight and a soft sheen.
-   */
-  --glass-fill: rgb(255 255 255 / 0.8);
-  --glass-fill-solid: rgb(255 255 255 / 0.5);
-  --glass-fallback: var(--palette-surface);
-  --glass-border: rgb(255 255 255 / 0.9);
-  --glass-sheen: linear-gradient(160deg, rgb(255 255 255 / 0.55), rgb(255 255 255 / 0) 45%);
-  --glass-shadow:
-    inset 0 1px 0 rgb(255 255 255 / 0.95),
-    inset 0 0 0 1px rgb(255 255 255 / 0.35),
-    0 24px 48px -26px rgb(120 78 30 / 0.36),
-    0 4px 12px -6px rgb(17 17 17 / 0.08);
-  --glass-filter: blur(24px) saturate(1.6);
+  /* Shape */
+  --radius: var(--r-sm);
+  --shadow-card: var(--shadow);
+  --shadow-raised: var(--shadow);
+  /* What a card or row casts when lifted; lives on a pseudo-element whose
+     opacity is what animates (see the lift utilities) */
+  --shadow-bloom: var(--shadow);
 
   /*
    * Motion. Springs, not eases: --motion-spring overshoots ~15% (entries,
@@ -234,7 +187,6 @@
   --motion-slide-distance: 40px;
   --motion-stagger: 80ms;
   --motion-lift: -6px;
-  --motion-field-duration: 26s; /* one drift of the field's blooms */
   --motion-count-duration: 900ms; /* stat numbers counting up */
 
   /* Layout */
@@ -254,9 +206,9 @@
   --color-background: var(--background);
   --color-foreground: var(--foreground);
   /* Readex Pro and its fallback: set on <body> by app/[locale]/layout.tsx */
-  --font-sans: var(--font-stack), system-ui, sans-serif;
+  --font-sans: var(--font-stack), system-ui, -apple-system, 'Segoe UI', sans-serif;
   --font-mono: var(--font-geist-mono);
-  --font-heading: var(--font-stack), system-ui, sans-serif;
+  --font-heading: var(--font-stack), system-ui, -apple-system, 'Segoe UI', sans-serif;
   --color-sidebar-ring: var(--sidebar-ring);
   --color-sidebar-border: var(--sidebar-border);
   --color-sidebar-accent-foreground: var(--sidebar-accent-foreground);
@@ -286,6 +238,9 @@
   --color-primary: var(--primary);
   --color-brand: var(--brand);
   --color-brand-foreground: var(--brand-foreground);
+  --color-action: var(--action);
+  --color-action-foreground: var(--action-foreground);
+  --color-turq: var(--turq);
   --color-positive: var(--positive);
   --color-positive-solid: var(--positive-solid);
   --color-positive-fill: var(--positive-fill);
@@ -316,13 +271,13 @@
   --color-popover: var(--popover);
   --color-card-foreground: var(--card-foreground);
   --color-card: var(--card);
-  --radius-sm: calc(var(--radius) * 0.6);
-  --radius-md: calc(var(--radius) * 0.8);
-  --radius-lg: var(--radius);
-  --radius-xl: calc(var(--radius) * 1.4);
-  --radius-2xl: calc(var(--radius) * 1.8);
-  --radius-3xl: calc(var(--radius) * 2.2);
-  --radius-4xl: calc(var(--radius) * 2.6);
+  --radius-sm: var(--r-sm);
+  --radius-md: var(--r-sm);
+  --radius-lg: var(--r-sm);
+  --radius-xl: var(--r);
+  --radius-2xl: var(--r-lg);
+  --radius-3xl: var(--r-lg);
+  --radius-4xl: var(--r-lg);
   --shadow-card: var(--shadow-card);
   --shadow-raised: var(--shadow-raised);
   --ease-out: var(--motion-ease-out);
@@ -344,18 +299,6 @@
   @keyframes rise {
     from {
       transform: translateY(var(--motion-enter-distance)) scale(var(--motion-enter-scale));
-    }
-  }
-  /* The field's blooms: a slow drift and breathe, back and forth */
-  @keyframes field-drift {
-    0% {
-      transform: translate3d(-4%, -3%, 0) scale(1) rotate(0deg);
-    }
-    50% {
-      transform: translate3d(3%, 2%, 0) scale(1.08) rotate(4deg);
-    }
-    100% {
-      transform: translate3d(-2%, 4%, 0) scale(1.03) rotate(-3deg);
     }
   }
   @keyframes pop {
@@ -413,49 +356,47 @@
 }
 
 /*
- * Glass, for the surfaces on the list only: top bars, modals and sheets,
- * dropdown and select menus (the sidebars use
- * glass-solid, below). Never on anything that repeats or sits inside a
- * scroll container. The element brings its own border width; this sets the
- * hairline's colour.
+ * The page's raised surfaces. `glass`: top bars, modals, sheets and menus.
+ * `glass-solid`: cards and panels that sit on the ground. The names are from
+ * the identity before this one; both are plain white with a hairline now.
  */
 @utility glass {
-  background-color: var(--glass-fill);
-  background-image: var(--glass-sheen);
-  border-color: var(--glass-border);
-  box-shadow: var(--glass-shadow);
-  -webkit-backdrop-filter: var(--glass-filter);
-  backdrop-filter: var(--glass-filter);
-  @supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
-    background-color: var(--glass-fallback);
-  }
+  background-color: var(--card);
+  border-color: var(--border);
+  box-shadow: var(--shadow-card);
 }
-
-/*
- * Glass without the blur: a translucent fill the field shows through, the
- * same hairline, highlight, sheen and shadow. The desktop sidebars wear it:
- * they sit over the field only, where blur shows nothing, and with software
- * compositing (a laptop whose GPU Chrome does not use) their blur cost the
- * inbox 58 fps and the leads table 56 while scrolling, against 60 without it.
- */
 @utility glass-solid {
-  background-color: var(--glass-fill-solid);
-  background-image: var(--glass-sheen);
-  border-color: var(--glass-border);
-  box-shadow: var(--glass-shadow);
+  background-color: var(--card);
+  border-color: var(--border);
+}
+/* The top bars: nothing extra since they lost their blur */
+@utility glass-page {
+  border-color: var(--border);
 }
 
 /*
- * Glass that belongs to the page (the top bars). While a
- * modal or sheet is open it sits under the dim and drops its blur, so no view
- * composites more than three blurred surfaces.
+ * The dark surface: the sidebars. It remaps the semantic names, so what sits
+ * inside needs no colour of its own. Menus and selects open in a portal,
+ * outside it, and stay light.
  */
-@utility glass-page {
-  :root:has([data-slot$="-overlay"][data-state="open"]) & {
-    -webkit-backdrop-filter: none;
-    backdrop-filter: none;
-    background-color: var(--glass-fallback);
-  }
+.surface-ink {
+  --foreground: var(--sidebar-foreground);
+  --card: var(--ink-raised);
+  --card-foreground: var(--sidebar-foreground);
+  --muted: var(--ink-raised);
+  --muted-foreground: var(--muted-2);
+  --accent: var(--ink-raised);
+  --accent-foreground: var(--sidebar-foreground);
+  --border: var(--sidebar-border);
+  --input: var(--sidebar-border);
+  --ring: var(--sidebar-ring);
+  --primary: var(--sidebar-primary);
+  --primary-foreground: var(--sidebar-primary-foreground);
+  --brand: var(--sidebar-accent);
+  --brand-foreground: var(--sidebar-accent-foreground);
+  background-color: var(--sidebar);
+  border-color: var(--sidebar-border);
+  color: var(--sidebar-foreground);
 }
 
 /*
@@ -582,52 +523,17 @@
   }
 }
 
-/*
- * The field: two fixed layers behind everything. They never scroll and never
- * repaint on scroll; the blooms drift on the compositor (transform only).
- * The blooms layer is larger than the screen, so its edges never show.
- */
+/* The ground is flat: sign-in, the dashboard and the site alike */
 html {
   background: var(--background);
 }
 body {
   color: var(--foreground);
 }
-body::before,
-body::after {
-  content: "";
-  position: fixed;
-  z-index: -1;
-  pointer-events: none;
-}
-body::before {
-  inset: 0;
-  background: var(--field-base);
-}
-body::after {
-  inset: -20%;
-  background: var(--field-blooms);
-  will-change: transform;
-  animation: field-drift var(--motion-field-duration) ease-in-out infinite alternate;
-}
 
-/*
- * THE WORKING SCREENS ARE FLAT (comments tab decisions, 7.1). The field
- * drifts behind sign-in, the marketing site and empty states, which are
- * glanced at; the dashboard and the admin panel are lived in, and a moving
- * ground behind a dense list fights it. Their shells carry
- * data-surface="work", and there the field is not drawn: the ground is Soft
- * White. Every contrast measured on the field holds on it (the field is only
- * ever darker than the ground).
- */
-body:has([data-surface="work"])::before,
-body:has([data-surface="work"])::after {
-  display: none;
-}
-
-/* An empty state keeps the field's still base: the one warm place on a working screen */
+/* An empty state's own ground */
 @utility empty-field {
-  background-image: var(--field-base);
+  background-color: var(--background);
 }
 
 /*
@@ -703,9 +609,6 @@ html:lang(ar) {
     --motion-slide-distance: 0px;
     --motion-lift: 0px;
   }
-  body::after {
-    animation: none;
-  }
   *,
   *::before,
   *::after {
@@ -730,10 +633,6 @@ html:lang(ar) {
   html,
   body {
     background: #fff;
-  }
-  body::before,
-  body::after {
-    display: none;
   }
 
   /* keep chart fills and badges */

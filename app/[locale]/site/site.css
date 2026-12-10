@@ -1,20 +1,12 @@
 /*
  * The marketing site's own layer, on top of the product's tokens
- * (app/globals.css). The dashboard's restraint (the blur budget) is NOT
- * applied here: this page is seen for thirty seconds. What IS kept:
- *   - body text clears AAA (7:1). All text is black: 17.33 on the ground,
- *     9.27 at worst on the bare gradient (its peach end), 12 and up on a
- *     panel over it. White text sits on black only; butter, apricot and
- *     peach are never text.
- *   - WHITE IS THE GROUND; THE WARM COLOURS ARE A BLOCK, NOT A BACKGROUND
- *     (the brief of 25 October 2026, after the full-field version shipped
- *     and read as a sunset). The product's drifting field is switched off
- *     under the site. The gradient lives in two contained, rounded blocks:
- *     the hero and, smaller, the closing call. Everything between them is
- *     plain white. Inside a block the gradient is calm: cream to white over
- *     most of it, apricot and peach as touches in one corner.
- *   - 60fps on a mid-range Android. Only transform and opacity animate, and
- *     one surface blurs (the header, which content scrolls under).
+ * (app/globals.css, docs/brand/). The dashboard's restraint (the blur budget)
+ * is NOT applied here: this page is seen for thirty seconds. What IS kept:
+ *   - body text clears AAA (7:1). All text is ink: 17.27 on white, 16.8 on
+ *     the mist blocks. Turquoise is a fill, never text on a light ground.
+ *   - WHITE IS THE GROUND. The mist is a contained, rounded block: the hero
+ *     and, smaller, the closing call. No gradients.
+ *   - 60fps on a mid-range Android. Only transform and opacity animate.
  *   - Reduced motion zeroes everything: every animation below sits inside
  *     `no-preference`, so with reduce the page is simply its final state.
  */
@@ -24,38 +16,17 @@
   display: none;
 }
 body:has(.site-field) {
-  background: #fff;
+  background: var(--white);
   overflow-x: clip;
 }
-/* The product's field (globals.css) is off under the site */
-body:has(.site-field)::before,
-body:has(.site-field)::after {
-  display: none;
-}
 
-/*
- * The block: a rounded shape on the white page carrying the brand's warm
- * colours. Cream at the start corner running to white; apricot and peach as
- * touches in the top corner opposite the headline (the end side), so the
- * copy sits on the calm part. Black on any point of it is above 11:1.
- */
+/* The block: a rounded shape of mist on the white page */
 .site-block {
   position: relative;
   isolation: isolate;
   overflow: hidden;
   border-radius: 2rem;
-  background:
-    radial-gradient(40% 55% at 100% 0%, color-mix(in srgb, var(--palette-peach) 50%, transparent), transparent 70%),
-    radial-gradient(55% 65% at 90% 18%, color-mix(in srgb, var(--palette-apricot) 55%, transparent), transparent 72%),
-    radial-gradient(45% 60% at 70% 100%, color-mix(in srgb, var(--palette-butter) 35%, transparent), transparent 70%),
-    linear-gradient(35deg, var(--palette-cream) 0%, #fbf7ec 40%, #ffffff 100%);
-}
-[dir='rtl'] .site-block {
-  background:
-    radial-gradient(40% 55% at 0% 0%, color-mix(in srgb, var(--palette-peach) 50%, transparent), transparent 70%),
-    radial-gradient(55% 65% at 10% 18%, color-mix(in srgb, var(--palette-apricot) 55%, transparent), transparent 72%),
-    radial-gradient(45% 60% at 30% 100%, color-mix(in srgb, var(--palette-butter) 35%, transparent), transparent 70%),
-    linear-gradient(-35deg, var(--palette-cream) 0%, #fbf7ec 40%, #ffffff 100%);
+  background: var(--mist);
 }
 .site-block-small {
   border-radius: 1.5rem;
@@ -63,12 +34,11 @@ body:has(.site-field)::after {
 
 /*
  * The alternate ground (the sections brief of 25 October 2026): sections
- * alternate between plain white and this near-white, which carries no warmth
- * and no gradient. It runs edge to edge behind the section (100vw, which
+ * alternate between plain white and the ground colour. It runs edge to edge behind the section (100vw, which
  * counts a desktop scrollbar: the site's body clips the overflow).
  */
 .site-surface {
-  --site-surface: #f7f8f8;
+  --site-surface: var(--bg);
   position: relative;
   isolation: isolate;
 }
@@ -115,15 +85,13 @@ html:lang(ar) :is(h1, h2, h3, .site-display, .site-h2) {
   line-height: 1.35;
 }
 
-/* Surfaces on the white page: cards. White, a warm hairline (the border
-   token, 1.71 on white), a light warm shadow where a card stands out */
+/* Surfaces on the white page: cards. White, a hairline, and the shadow
+   where a card stands out */
 .site-panel {
   background: #fff;
   border: 1px solid var(--border);
   border-radius: 1.5rem;
-  box-shadow:
-    0 1px 2px rgb(17 17 17 / 0.04),
-    0 16px 40px -28px rgb(120 78 30 / 0.3);
+  box-shadow: var(--shadow);
 }
 .site-panel-solid {
   background: #fff;
@@ -139,9 +107,7 @@ html:lang(ar) :is(h1, h2, h3, .site-display, .site-h2) {
   background: #fff;
   border: 1px solid var(--border);
   border-radius: 2rem;
-  box-shadow:
-    0 40px 80px -40px rgb(120 78 30 / 0.4),
-    0 10px 24px -14px rgb(17 17 17 / 0.12);
+  box-shadow: var(--shadow);
 }
 .site-bubble {
   max-width: 85%;
@@ -151,22 +117,23 @@ html:lang(ar) :is(h1, h2, h3, .site-display, .site-h2) {
 }
 .site-bubble[data-from='visitor'] {
   align-self: flex-end;
-  background: var(--palette-cream);
-  color: var(--palette-black); /* 15.87 */
+  background: var(--blue-s);
+  color: var(--ink);
   border-end-end-radius: 0.35rem;
 }
 .site-bubble[data-from='bot'] {
   align-self: flex-start;
-  background: #fff;
-  color: var(--palette-black);
-  border: 1px solid var(--border);
+  background: var(--ink);
+  color: var(--white);
+  border: 1px solid var(--ink);
   border-end-start-radius: 0.35rem;
 }
 /* The hero screen's one highlight: the booking the conversation ends on, in
-   the identity's butter (black on it 13.98) */
+   the identity's turquoise (ink on it 12.44) */
 .site-bubble[data-confirm] {
-  background: var(--palette-butter);
-  border-color: var(--palette-butter);
+  border-color: var(--turq);
+  background: var(--turq);
+  color: var(--ink);
 }
 
 /* The typing dots exist only as motion: in the final state (and with reduced motion) they are gone */
@@ -174,16 +141,16 @@ html:lang(ar) :is(h1, h2, h3, .site-display, .site-h2) {
   display: none;
 }
 
-/* The sequence line through the three steps: thin black */
+/* The sequence line through the three steps: thin ink */
 .site-steps-track {
   position: absolute;
-  background: rgb(17 17 17 / 0.14);
+  background: color-mix(in srgb, var(--ink) 14%, transparent);
   border-radius: 999px;
 }
 .site-steps-fill {
   position: absolute;
   inset: 0;
-  background: var(--palette-black);
+  background: var(--ink);
   border-radius: 999px;
   transform-origin: var(--site-steps-origin, top);
 }

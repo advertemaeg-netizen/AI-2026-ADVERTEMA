@@ -4,8 +4,8 @@ THE PALETTE, MEASURED (comments tab decisions 7.3; 2026-11-10).
 
 Reads the channel colours and the state tones from app/globals.css, the one
 place they are written, and prints:
-  - each colour's contrast (WCAG 2.x) on a card, the ground, the field's
-    darkest point, and a dark ground;
+  - each colour's contrast (WCAG 2.x) on a card, the ground, the muted
+    fill, and ink;
   - every pair's CIEDE2000 distance as seen with normal vision,
     deuteranopia, protanopia and tritanopia (Machado 2009, severity 1.0),
     flagging any pair under 10.
@@ -22,7 +22,7 @@ import re
 CSS = pathlib.Path(__file__).resolve().parent.parent / 'app' / 'globals.css'
 CHANNELS = ['whatsapp', 'facebook', 'instagram', 'website']
 STATES = ['positive', 'critical', 'neutral']
-GROUNDS = {'card~white': '#ffffff', 'ground': '#f5f5f6', 'field-darkest': '#fbe9d6', 'dark-ground': '#161616'}
+GROUNDS = {'card~white': '#ffffff', 'ground': '#f4f8f9', 'muted-fill': '#e6edef', 'ink': '#031e25'}
 
 
 def tokens():

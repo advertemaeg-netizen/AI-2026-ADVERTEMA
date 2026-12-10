@@ -595,7 +595,7 @@ export function ConversationView({
               aria-describedby={tooLong ? 'reply-too-long' : undefined}
               className="max-h-40 min-h-10 resize-none max-md:max-h-32 max-md:min-h-11"
             />
-            <Button type="submit" disabled={!draft.trim() || isSending || blocked !== null || tooLong} className="max-md:size-11 max-md:px-0">
+            <Button type="submit" variant="action" disabled={!draft.trim() || isSending || blocked !== null || tooLong} className="max-md:size-11 max-md:px-0">
               <SendHorizontal data-icon="inline-start" className="rtl:rotate-180" />
               <span className="max-md:sr-only">{isSending ? t('sending') : t('send')}</span>
             </Button>
@@ -666,9 +666,9 @@ function MessageBubble({
       <div
         className={cn(
           'whitespace-pre-wrap break-words rounded-2xl px-3.5 py-2 text-sm',
-          fromVisitor && 'rounded-ss-sm bg-muted',
-          message.role === 'assistant' && 'rounded-se-sm border bg-background',
-          message.role === 'agent' && 'rounded-se-sm bg-primary text-primary-foreground'
+          fromVisitor && 'rounded-ss-sm border bg-card',
+          message.role === 'assistant' && 'rounded-se-sm bg-primary text-primary-foreground',
+          message.role === 'agent' && 'rounded-se-sm bg-brand text-brand-foreground'
         )}
       >
         {message.content}

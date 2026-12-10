@@ -37,7 +37,7 @@ export function MobileTopBar({
             <Menu className="size-5" />
           </Button>
         </SheetTrigger>
-        <SheetContent side="start" className="gap-0 p-0" closeLabel={t('closeMenu')}>
+        <SheetContent side="start" className="surface-ink gap-0 p-0" closeLabel={t('closeMenu')}>
           <SheetTitle className="sr-only">{t('menu')}</SheetTitle>
           {children}
         </SheetContent>
@@ -45,7 +45,7 @@ export function MobileTopBar({
 
       {/* The logo at its minimum width; its margin is its clear space, so the client's name sits past it */}
       <Link href="/dashboard" className="flex min-h-11 min-w-0 flex-1 items-center">
-        <BrandLogo height={0} className="text-foreground" />
+        <BrandLogo box={66} side={22} className="text-foreground" />
         {title && <span className="min-w-0 truncate text-xs text-muted-foreground">{title}</span>}
       </Link>
 

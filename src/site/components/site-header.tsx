@@ -28,8 +28,8 @@ export function SiteHeader({ locale, page }: { locale: string; page: SitePage })
     <header className="glass sticky top-0 z-40">
       {/* No vertical padding: the logo's margin (its clear space) sets the bar's height */}
       <div className="mx-auto flex max-w-6xl items-center gap-6 px-4">
-        {/* The logo's own label names the link */}
-        <Link href={sitePath(locale, '')} className="shrink-0">
+        {/* The logo's own label names the link. w-44: the room the wider logo before this one took, so the menu stays put */}
+        <Link href={sitePath(locale, '')} className="w-44 shrink-0">
           <BrandLogo className="text-foreground" />
         </Link>
 

@@ -4,7 +4,7 @@
  * <script src="https://YOUR-APP/widget.js"
  *         data-webhook="https://YOUR-APP/api/webhook/website/CHANNEL_ID"
  *         data-lang="ar"            (optional: ar | en — defaults to the page language)
- *         data-color="#933703"      (optional: accent color)
+ *         data-color="#031E25"      (optional: accent color)
  *         data-position="right"     (optional: right | left)
  *         data-title="..."          (optional: header title — defaults to the business name)
  *         async></script>
@@ -28,8 +28,8 @@
   var pageLang = (document.documentElement.getAttribute('lang') || '').toLowerCase()
   var lang = script.getAttribute('data-lang') || (pageLang.indexOf('ar') === 0 ? 'ar' : 'en')
   if (lang !== 'ar' && lang !== 'en') lang = 'en'
-  var color = script.getAttribute('data-color') || '#933703'
-  if (!/^#[0-9a-fA-F]{3,8}$/.test(color)) color = '#933703'
+  var color = script.getAttribute('data-color') || '#031E25'
+  if (!/^#[0-9a-fA-F]{3,8}$/.test(color)) color = '#031E25'
   var side = script.getAttribute('data-position') === 'left' ? 'left' : 'right'
   var customTitle = script.getAttribute('data-title')
 
@@ -94,17 +94,17 @@
 
   // The widget's tokens: the dashboard's palette (app/globals.css), restated
   // here because this file runs on clients' sites, outside the app's CSS.
-  // The accent is the client's data-color; the default is the action brown.
+  // The accent is the client's data-color; the default is the brand ink.
   var TOKENS =
     '--accent:' + color + ';--on-accent:#fff;' +
-    '--surface:#fff;--canvas:#fcf9ea;--ink:#000;--muted:#6b6050;--border:#e8dfc7;--input:#b3a584;' +
+    '--surface:#fff;--canvas:#F4F8F9;--ink:#031E25;--muted:#4F5F63;--border:#E6EDEF;--input:#93A5AA;' +
     // The error tone: dusty rose ink on a rose wash (6.6:1)
     '--notice-bg:#f5e4e7;--notice-ink:#8e2f45;--unread:#8e2f45;' +
-    '--shadow:0 12px 32px -12px rgba(147,55,3,.3),0 2px 8px rgba(122,45,2,.1);' +
+    '--shadow:0 1px 2px rgba(3,30,37,.04),0 8px 24px rgba(3,30,37,.05);' +
     // Glass: the panel sits on any client's site, so its fill is set for the
     // worst backdrop (pure black): 0.9 keeps muted text at 4.8:1
-    '--glass:rgba(255,252,242,.9);--glass-solid:#fffcf2;--glass-border:rgba(255,255,255,.95);' +
-    '--glass-shadow:inset 0 1px 0 rgba(255,255,255,.9),0 0 0 1px rgba(147,55,3,.08),0 24px 48px -20px rgba(147,55,3,.36),0 4px 12px -6px rgba(122,45,2,.14);' +
+    '--glass:rgba(255,255,255,.9);--glass-solid:#fff;--glass-border:#E6EDEF;' +
+    '--glass-shadow:0 1px 2px rgba(3,30,37,.04),0 8px 24px rgba(3,30,37,.05);' +
     '--fast:160ms;--base:280ms;--slow:480ms;--spring-d:700ms;--slide:28px;' +
     '--ease:cubic-bezier(.22,1,.36,1);--spring:cubic-bezier(.34,1.56,.64,1)'
 
@@ -123,7 +123,7 @@
     '@supports not ((backdrop-filter:blur(1px)) or (-webkit-backdrop-filter:blur(1px))){.panel{background:var(--glass-solid)}}' +
     '.panel[hidden]{display:none}' +
     '.header{background:var(--accent);color:var(--on-accent);padding:12px 16px;display:flex;align-items:center;gap:10px}' +
-    '.mark{display:block;height:28px;width:46px;flex-shrink:0}' +
+    '.mark{display:block;height:28px;width:38px;flex-shrink:0}' +
     '.head-text{flex:1;min-width:0}' +
     '.title{font-weight:700;font-size:15px;margin:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}' +
     '.status{font-size:12px;opacity:.85;margin:0}' +
@@ -164,7 +164,7 @@
 
   // public/brand/mudrik-mark.svg, inlined: a CSS mask pointing at our host
   // would be a cross-origin load from the client's site. 28px tall, never less.
-  var MARK_SVG = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1157.000000 700.000000" width="100%" height="100%" focusable="false"><g transform="translate(0.000000,700.000000) scale(0.100000,-0.100000)" fill="currentColor" stroke="none"><path d="M4128 6655 c-401 -50 -818 -202 -1088 -394 l-65 -46 855 -3 c767 -2 862 -1 925 14 39 9 82 23 97 30 22 11 117 14 500 14 404 0 470 2 453 14 -49 34 -230 128 -328 171 -208 90 -424 152 -664 191 -137 22 -543 28 -685 9z"/><path d="M2737 5988 c-36 -40 -140 -164 -231 -276 l-166 -203 1197 3 1198 3 65 23 c36 13 69 28 74 33 6 5 256 9 606 9 l596 0 129 136 129 136 -71 69 -71 69 -638 0 c-626 0 -640 0 -694 21 -123 47 -147 48 -1132 49 l-927 0 -64 -72z"/><path d="M7860 5894 c-414 -31 -793 -167 -1070 -384 -38 -30 -931 -938 -1984 -2016 -1053 -1079 -1949 -1992 -1993 -2029 -283 -243 -762 -468 -1123 -529 -136 -23 -276 -29 -405 -17 -66 7 -129 14 -140 17 -28 9 43 -48 140 -111 592 -388 1399 -337 1918 121 43 38 798 827 1677 1754 880 927 1617 1695 1638 1707 45 27 110 30 155 7 50 -27 463 -420 478 -457 17 -41 16 -104 -2 -140 -8 -15 -581 -626 -1274 -1358 -693 -731 -1278 -1350 -1299 -1375 l-39 -45 174 -176 c96 -96 206 -201 244 -232 527 -436 1346 -479 1885 -100 51 36 377 352 1005 974 512 507 962 950 1000 985 415 375 847 585 1320 641 125 15 401 6 515 -16 92 -17 202 -47 263 -71 29 -11 37 -11 31 -2 -29 48 -1686 2384 -1721 2425 -167 198 -533 358 -946 413 -88 11 -363 20 -447 14z"/><path d="M1993 5087 l-221 -272 1426 -3 c941 -2 1454 1 1506 8 44 5 104 21 134 35 54 25 58 25 316 25 l261 0 191 203 191 202 -436 5 -436 5 -75 33 -75 32 -1280 0 -1280 -1 -222 -272z"/><path d="M1429 4398 c-118 -145 -218 -269 -223 -275 -6 -10 344 -13 1736 -13 l1744 0 222 234 c122 129 222 237 222 240 0 3 -49 6 -108 6 -98 0 -116 3 -193 33 l-84 32 -1551 3 -1551 2 -214 -262z"/><path d="M895 3749 c-99 -121 -199 -245 -223 -275 l-44 -54 1704 0 1703 1 180 191 c99 105 215 228 258 274 l79 84 -1739 0 -1738 -1 -180 -220z"/><path d="M463 3183 c-69 -117 -124 -237 -162 -356 -17 -53 -31 -99 -31 -102 0 -3 699 -5 1553 -4 l1552 0 109 117 c60 64 177 188 259 275 l149 157 -1689 0 -1689 0 -51 -87z"/><path d="M10066 2709 c-170 -17 -400 -86 -556 -169 l-55 -29 127 -1 c123 0 129 -1 204 -35 l76 -35 546 0 545 0 -19 21 c-36 40 -184 131 -268 165 -116 47 -214 71 -347 83 -125 12 -126 12 -253 0z"/><path d="M244 2544 c-4 -14 -4 -63 -2 -108 7 -104 49 -229 111 -329 l46 -74 557 -6 c307 -4 826 -7 1155 -7 l597 0 262 275 261 275 -1490 0 -1491 0 -6 -26z"/><path d="M9750 2124 c-75 -38 -147 -44 -512 -44 l-346 0 -126 -132 -126 -133 508 -6 c354 -4 521 -9 552 -18 25 -6 74 -21 109 -31 60 -19 98 -20 776 -20 l713 0 -5 43 c-9 87 -36 195 -70 280 l-35 87 -697 -1 -696 -2 -45 -23z"/><path d="M590 1830 c89 -78 217 -163 325 -215 207 -100 373 -138 595 -138 230 0 400 44 655 168 115 56 304 171 345 211 12 12 -119 14 -975 14 l-990 -1 45 -39z"/><path d="M9860 1445 c-30 -7 -77 -23 -103 -34 -48 -21 -62 -21 -782 -21 l-733 0 -126 -132 -126 -133 863 -5 c849 -5 863 -5 907 -26 104 -48 118 -49 720 -46 509 3 567 5 584 20 57 52 163 246 201 370 l6 22 -678 -1 c-531 0 -690 -4 -733 -14z"/><path d="M9830 751 c-8 -5 -44 -20 -80 -33 l-65 -23 -690 -5 -690 -5 85 -54 c326 -210 686 -313 1085 -313 334 0 612 62 900 202 105 51 281 159 355 219 l25 21 -455 -1 c-250 0 -462 -4 -470 -8z"/></g></svg>'
+  var MARK_SVG = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="677.51 151.44 337.58 250.33" width="100%" height="100%" fill="currentColor" focusable="false"><path d="M 1005.050781 401.644531 L 979.085938 401.75 L 979.085938 178.945312 L 1005.253906 153.308594 C 1006.8125 151.78125 1009.472656 151.4375 1011.238281 152.164062 C 1013.089844 152.921875 1015.09375 154.859375 1015.09375 157.511719 L 1015.082031 391.515625 C 1015.078125 396.882812 1010.324219 401.621094 1005.050781 401.644531 "/><path d="M 712.5625 401.535156 L 688.054688 401.699219 C 682.382812 401.738281 677.511719 397.144531 677.511719 391.125 L 677.511719 157.40625 C 677.511719 154.914062 679.742188 152.949219 681.285156 152.339844 C 683.125 151.609375 686.046875 152.195312 687.636719 153.742188 L 712.558594 178.058594 Z M 712.5625 401.535156 "/><path d="M 903.640625 401.761719 L 903.625 252.902344 L 938.710938 218.617188 L 938.734375 401.738281 Z M 903.640625 401.761719 "/><path d="M 788.011719 401.75 L 752.949219 401.726562 L 752.957031 217.546875 L 788.007812 251.761719 Z M 788.011719 401.75 "/><path d="M 863.28125 401.738281 L 828.367188 401.769531 L 828.371094 291.464844 C 838.105469 301.167969 852.78125 301.773438 863.273438 292.742188 Z M 863.28125 401.738281 "/></svg>'
 
   var ICON_CHAT =
     '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg>'

@@ -14,7 +14,7 @@ export type Item = { label: string; body: string }
 export type Cta = { label: string; href: string }
 export const ctaPrimary =
   'inline-flex min-h-12 items-center justify-center rounded-full bg-primary px-6 text-base font-semibold text-primary-foreground shadow-raised'
-// bg-white/90: charcoal on it is ≥13:1 over any ground
+// bg-white/90: ink on it is ≥13:1 over any ground
 export const ctaSecondary =
   'inline-flex min-h-12 items-center justify-center rounded-full border border-primary/30 bg-white/90 px-6 text-base font-semibold text-primary'
 
@@ -224,11 +224,11 @@ export function Paths({
     <section className="flex flex-col gap-10">
       <h2 className="site-h2 site-reveal max-w-3xl">{title}</h2>
       <div className="grid gap-6 md:grid-cols-2">
-        {/* Self-serve: direct and quick. Black, white text (18.88); its call in the identity's butter, black on it (13.98) */}
+        {/* Self-serve: direct and quick. Ink, white text (17.27); its call in turquoise, ink on it (12.44) */}
         <div className="site-reveal flex flex-col gap-5 rounded-[1.75rem] bg-primary p-8 text-primary-foreground md:p-10" style={{ '--i': 0 } as React.CSSProperties}>
           <h3 className="text-3xl font-bold">{self.label}</h3>
           <p className="site-lead flex-1">{self.body}</p>
-          <a href={self.href} className="inline-flex min-h-12 items-center justify-center self-start rounded-full bg-brand px-6 font-semibold text-brand-foreground">
+          <a href={self.href} className="inline-flex min-h-12 items-center justify-center self-start rounded-full bg-action px-6 font-semibold text-action-foreground">
             {self.cta}
           </a>
         </div>

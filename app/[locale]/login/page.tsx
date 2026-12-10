@@ -89,7 +89,7 @@ export default function LoginPage({ searchParams }: PageProps<'/[locale]/login'>
 
             {error && <div className="text-sm text-destructive">{error}</div>}
 
-            <Button type="submit" className="w-full" disabled={loading}>
+            <Button type="submit" variant="action" className="w-full" disabled={loading}>
               {loading ? tCommon('loading') : t('loginButton')}
             </Button>
           </form>

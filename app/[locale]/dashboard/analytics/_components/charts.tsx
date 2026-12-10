@@ -24,6 +24,7 @@ import {
 } from '@/components/ui/chart'
 import { CHANNEL_TYPES, type ChannelType } from '@/lib/types/channels'
 import { CHANNEL_COLOR, ChannelIcon } from '@/components/channel-icon'
+import { DONUT, LABEL, labelAngles, pointAt } from './donut-labels'
 import type { AnalyticsData } from '@/lib/types/analytics'
 import { ChartCard } from './chart-card'
 
@@ -70,8 +71,9 @@ function barEndLabel(rtl: boolean, formatValue: (value: number) => string) {
 }
 
 // Color follows the channel, never its rank: the channel's own colour, the
-// same one its glyph wears in every row (--channel-*, app/globals.css). Never
-// a state tone, and never a --chart-* series colour
+// same one its glyph wears in every row (--channel-*, app/globals.css). The
+// brand has few colours, so a channel's may equal a state's or a series'
+// (the website's violet is the leads line's): the glyph and name say which
 const CHANNEL_COLORS: Record<ChannelType, string> = CHANNEL_COLOR
 
 export function OverTimeChart({ data }: { data: AnalyticsData }) {
@@ -159,6 +161,34 @@ export function ChannelsChart({ data }: { data: AnalyticsData }) {
     CHANNEL_TYPES.map((type) => [type, { label: tChannels(type), color: CHANNEL_COLORS[type] }])
   ) satisfies ChartConfig
 
+  // Each slice wears its channel's glyph and share just outside it: which slice
+  // is which never rests on colour, on screen or on paper
+  const angles = labelAngles(slices.map((slice) => slice.conversations))
+  const sliceLabel = ({ index }: { index?: number }) => {
+    const slice = slices[index ?? -1]
+    const angle = angles[index ?? -1]
+    if (!slice || !angle) return null
+    const from = pointAt(DONUT.outer + 1, angle.at)
+    const to = pointAt(DONUT.outer + 7, angle.label)
+    const centre = pointAt(DONUT.labelRadius, angle.label)
+    const top = centre.y - LABEL.height / 2
+    return (
+      <g key={slice.channel}>
+        {/* The line says which slice a nudged label belongs to */}
+        <line x1={from.x} y1={from.y} x2={to.x} y2={to.y} stroke="var(--brand-muted)" strokeWidth={1} />
+        <g data-slice-label={slice.channel}>
+          {/* 14px, drawn in the icons' own 24 units: the globe has a width of its own, the brand glyphs none */}
+          <svg x={centre.x - 7} y={top} width={14} height={14} viewBox="0 0 24 24">
+            <ChannelIcon type={slice.channel} className="size-6" />
+          </svg>
+          <text x={centre.x} y={top + LABEL.height - 4} textAnchor="middle" className="fill-foreground text-xs tabular-nums">
+            {share(slice.conversations)}
+          </text>
+        </g>
+      </g>
+    )
+  }
+
   return (
     <ChartCard
       title={t('charts.channels.title')}
@@ -190,8 +220,11 @@ export function ChannelsChart({ data }: { data: AnalyticsData }) {
                 data={slices}
                 dataKey="conversations"
                 nameKey="channel"
-                innerRadius="60%"
-                outerRadius="90%"
+                // In pixels: the labels around the ring are placed from the same numbers
+                innerRadius={DONUT.inner}
+                outerRadius={DONUT.outer}
+                label={sliceLabel}
+                labelLine={false}
                 // Touching fills are told apart by a 1px card-ground stroke (globals.css)
                 stroke="var(--card)"
                 strokeWidth={1}

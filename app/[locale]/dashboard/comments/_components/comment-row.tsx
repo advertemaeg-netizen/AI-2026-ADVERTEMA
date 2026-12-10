@@ -40,7 +40,7 @@ export function CommentRow({ comment }: { comment: CommentItem }) {
     <article
       id={comment.commentId ? commentAnchor(comment.commentId) : undefined}
       // Arriving from its private conversation: the row is the page's target, and says so
-      className="flex scroll-mt-24 gap-3 px-4 py-3 target:bg-accent"
+      className="flex scroll-mt-24 gap-3 px-4 py-3 target:bg-brand"
     >
       <ContactAvatar
         name={comment.contactName}

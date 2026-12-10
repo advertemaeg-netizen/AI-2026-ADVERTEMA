@@ -1,32 +1,26 @@
 import { cn } from '@/lib/utils'
 
-// public/brand/mudrik-logo.svg: the guidelines' file, its viewBox cropped to the
-// wordmark's tight bounds (771.8 × 142.7). The M is 136.1 of that height.
-const LOGO_RATIO = 771.8 / 142.7
-const M_RATIO = 136.1 / 142.7
-/** The guidelines' minimum digital width */
-const LOGO_MIN_WIDTH = 120
+// public/brand/mudrik-wordmark.svg: docs/brand/wordmark.svg as it stands
+// (مُدرك above mudrik.ai), 476.09 × 251.92
+const LOGO_RATIO = 476.09 / 251.92
 
 /**
- * The logo, as the file and nothing else: scaled, never redrawn, no shadow or
- * border, no animation that turns or stretches it. Coloured by CSS
- * (text-foreground for charcoal, text-primary-foreground for white): the SVG
- * is a mask over currentColor, so one file serves both versions. On
- * signature yellow, use the charcoal one.
+ * The logo, as the file and nothing else: scaled, never redrawn. Coloured by
+ * CSS (text-foreground on light, text-turq on ink): the SVG is a mask over
+ * currentColor, so one file serves both.
  *
- * Its clear space, the height of the M on every side, is this element's
- * margin, so it travels with the logo and is never baked into the file.
- * Requests under the minimum width get the minimum.
+ * `box` is the height it takes in the layout, kept from the logo before it so
+ * no header changed height; the margin above and below is what is left of it.
+ * `side` is the margin at each side.
  */
-export function BrandLogo({ height = 24, className }: { height?: number; className?: string }) {
-  const h = Math.max(height, LOGO_MIN_WIDTH / LOGO_RATIO)
-  const mask = 'url(/brand/mudrik-logo.svg) center / contain no-repeat'
+export function BrandLogo({ height = 40, box = 70, side = 23, className }: { height?: number; box?: number; side?: number; className?: string }) {
+  const mask = 'url(/brand/mudrik-wordmark.svg) center / contain no-repeat'
   return (
     <span
       role="img"
       aria-label="Mudrik AI"
       className={cn('block shrink-0 bg-current', className)}
-      style={{ height: h, width: h * LOGO_RATIO, margin: Math.ceil(h * M_RATIO), mask, WebkitMask: mask }}
+      style={{ height, width: height * LOGO_RATIO, margin: `${(box - height) / 2}px ${side}px`, mask, WebkitMask: mask }}
     />
   )
 }

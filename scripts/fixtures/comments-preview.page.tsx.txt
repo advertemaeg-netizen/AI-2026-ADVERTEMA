@@ -19,16 +19,27 @@ import { CommentRow } from '../dashboard/comments/_components/comment-row'
 import { ConversationRow } from '../dashboard/conversations/_components/conversation-row'
 import { ChannelIcon } from '@/components/channel-icon'
 import { Badge } from '@/components/ui/badge'
+import { Button } from '@/components/ui/button'
+import { Input } from '@/components/ui/input'
+import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs'
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
 import { CommentMarker } from '@/components/comment-marker'
 import type { CommentItem } from '@/lib/types/comments'
 import type { ConversationListItem } from '@/lib/types/conversations'
+import { ChannelsChart } from '../dashboard/analytics/_components/charts'
+import type { AnalyticsData } from '@/lib/types/analytics'
+
+// The channels donut: an even split, thin slices side by side, and two channels
+const donut = (...counts: number[]) => ({ channels: (['whatsapp', 'facebook', 'instagram', 'website'] as const).slice(0, counts.length).map((channel, i) => ({ channel, conversations: counts[i] })) }) as unknown as AnalyticsData
+const DONUTS = [donut(40, 30, 20, 10), donut(970, 12, 10, 8), donut(500, 480, 11, 9), donut(60, 40)]
 
 const ago = (m: number) => new Date(Date.now() - m * 60000).toISOString()
 const client = { id: 'c1', name: 'عيادة طب الأسنان — حساب تجريبي' }
+const base = { client, privateReplySent: false, dmConversationId: null, postUrl: null }
 const comments: CommentItem[] = [
-  { id: '1', commentId: '17900000000000001', text: 'بكام تقويم الأسنان؟ وهل في تقسيط؟', createdAt: ago(4), contactName: 'mariam.dental.fan', contactIdentifier: 'a', client, channel: { id: 'ig', type: 'instagram', name: 'clinic.smile' }, postUrl: 'https://www.instagram.com/p/x/', publicReplySent: true, privateReplySent: true, dmConversationId: 'd1' },
-  { id: '2', commentId: '123_456', text: 'المواعيد يوم الجمعة متاحة؟ عايزة أحجز لبنتي كشف ضروري جداً لأنها بتشتكي من ضرسها من امبارح بالليل ومش عارفة تنام خالص', createdAt: ago(60), contactName: 'Ahmed Mohamed Abd El Rahman El Sayed', contactIdentifier: 'b', client, channel: { id: 'fb', type: 'facebook', name: 'Smile Clinic Cairo' }, postUrl: 'https://www.facebook.com/1/posts/2', publicReplySent: true, privateReplySent: false, dmConversationId: 'd2' },
-  { id: '3', commentId: '123_789', text: 'تحفة 😍', createdAt: ago(300), contactName: null, contactIdentifier: 'c9f3a1', client, channel: { id: 'fb', type: 'facebook', name: 'Smile Clinic Cairo' }, postUrl: null, publicReplySent: false, privateReplySent: false, dmConversationId: null },
+  { ...base, id: '1', commentId: '17900000000000001', text: 'بكام تقويم الأسنان؟ وهل في تقسيط؟', createdAt: ago(4), contactName: 'mariam.dental.fan', contactIdentifier: 'a', channel: { id: 'ig', type: 'instagram', name: 'clinic.smile' }, postUrl: 'https://www.instagram.com/p/x/', privateReplySent: true, dmConversationId: 'd1', state: 'visible', can: { reply: true, hide: true, delete: true }, replies: [{ id: 'r1', text: 'بعتنالك التفاصيل في رسالة خاصة 🌿', createdAt: ago(3), state: 'visible', canDelete: true, canEdit: false }] },
+  { ...base, id: '2', commentId: '123_456', text: 'المواعيد يوم الجمعة متاحة؟ عايزة أحجز لبنتي كشف ضروري جداً لأنها بتشتكي من ضرسها من امبارح بالليل ومش عارفة تنام خالص', createdAt: ago(60), contactName: 'Ahmed Mohamed Abd El Rahman El Sayed', contactIdentifier: 'b', channel: { id: 'fb', type: 'facebook', name: 'Smile Clinic Cairo' }, postUrl: 'https://www.facebook.com/1/posts/2', dmConversationId: 'd2', state: 'hidden', can: { reply: false, hide: true, delete: true }, replies: [{ id: 'r2', text: 'أيوه متاحين من ١٠ الصبح', createdAt: ago(50), state: 'visible', canDelete: true, canEdit: true }, { id: 'r3', text: 'تحت أمرك', createdAt: ago(40), state: 'deleted', canDelete: false, canEdit: false }] },
+  { ...base, id: '3', commentId: '123_789', text: 'تحفة 😍', createdAt: ago(300), contactName: null, contactIdentifier: 'c9f3a1', channel: { id: 'fb', type: 'facebook', name: 'Smile Clinic Cairo' }, state: 'unknown', can: { reply: false, hide: false, delete: false }, replies: [] },
 ]
 const conv = (id: string, type: ConversationListItem['channel']['type'], name: string | null, preview: string): ConversationListItem => ({ id, status: 'new', contact_name: name, contact_identifier: 'x' + id, last_message_at: ago(Number(id) * 7), last_message_preview: preview, last_message_role: 'assistant', assigned_to: null, needs_human_since: id === '2' ? ago(5) : null, needs_human_reason: null, client, channel: { id: type, type, name: type === 'website' ? 'الموقع الرئيسي' : 'Smile Clinic Cairo' } })
 const conversations = [conv('1', 'whatsapp', 'منى عبد الحميد', 'أهلاً بيك، تحب تحجز إمتى؟'), conv('2', 'facebook', 'Ahmed Mohamed', 'تمام، هبعتلك العنوان'), conv('3', 'instagram', 'mariam.dental.fan', 'التقويم بيبدأ من…'), conv('4', 'website', null, 'مواعيدنا من ١٠ الصبح')]
@@ -45,6 +56,13 @@ export default function Preview() {
           <div className="space-y-2"><p className="font-semibold">Channels</p>{SWATCH.map((t) => <div key={t} className="flex items-center gap-2"><span className="h-6 w-16 rounded" style={{ background: `var(--channel-${t})` }} /><ChannelIcon type={t} className="size-5" /><ChannelIcon type={t} surface="comment" className="size-5" /><span>{t}</span></div>)}</div>
           <div className="space-y-2"><p className="font-semibold">States</p>{(['positive', 'critical', 'quiet', 'info', 'warning'] as const).map((v) => <div key={v} className="flex items-center gap-2"><span className="h-6 w-16 rounded" style={{ background: `var(--${v === 'quiet' ? 'neutral' : v})` }} /><Badge variant={v}>{v}</Badge></div>)}<CommentMarker /></div>
         </CardContent></Card>
+        <Card><CardContent className="space-y-4">
+          <div className="flex flex-wrap gap-2">{(['default', 'secondary', 'outline', 'ghost', 'destructive', 'link'] as const).map((v) => <Button key={v} variant={v}>{v}</Button>)}</div>
+          <Input placeholder="placeholder" className="max-w-xs" />
+          <Tabs defaultValue="a"><TabsList><TabsTrigger value="a">الكل</TabsTrigger><TabsTrigger value="b">جديد</TabsTrigger></TabsList></Tabs>
+          <Table><TableHeader><TableRow><TableHead>الاسم</TableHead><TableHead>القناة</TableHead></TableRow></TableHeader><TableBody><TableRow data-state="selected"><TableCell>منى</TableCell><TableCell>واتساب</TableCell></TableRow><TableRow><TableCell>أحمد</TableCell><TableCell>إنستجرام</TableCell></TableRow></TableBody></Table>
+        </CardContent></Card>
+        <div className="grid gap-6 lg:grid-cols-2">{DONUTS.map((data, i) => <div key={i} data-donut={i}><ChannelsChart data={data} /></div>)}</div>
         <div className="empty-field rounded-xl p-10 text-center">empty-field</div>
       </div>
     </DashboardShell>

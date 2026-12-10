@@ -70,7 +70,7 @@ export function AdminShell({
         {/* No padding beside the logo: its margin is its clear space */}
         <div className="pe-6 border-b flex items-center justify-between">
           <Link href="/admin" onClick={() => setMenuOpen(false)}>
-            <BrandLogo className="text-foreground" />
+            <BrandLogo className="text-turq" />
           </Link>
           {!inSheet && <LanguageSwitcher />}
         </div>
@@ -137,7 +137,7 @@ export function AdminShell({
               <Menu className="size-5" />
             </Button>
           </SheetTrigger>
-          <SheetContent side="start" className="gap-0 p-0" closeLabel={tMobile('closeMenu')}>
+          <SheetContent side="start" className="surface-ink gap-0 p-0" closeLabel={tMobile('closeMenu')}>
             <SheetTitle className="sr-only">{tMobile('menu')}</SheetTitle>
             <div className="flex min-h-0 flex-1 flex-col">{sidebar(true)}</div>
           </SheetContent>
@@ -150,7 +150,7 @@ export function AdminShell({
         </div>
       </header>
 
-      <aside className="glass-solid w-64 border-e flex flex-col max-md:hidden">
+      <aside className="surface-ink w-64 border-e flex flex-col max-md:hidden">
         {sidebar(false)}
       </aside>
 
