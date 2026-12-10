@@ -380,7 +380,8 @@ describe('never a reply on a post that is not the Page’s own', () => {
 
     expect(await claimOf(first.value.comment_id)).toMatchObject({ decision: 'post_unchecked' })
     expect(privateSends()).toHaveLength(0)
-    expect(authorReads()).toHaveLength(2)
+    // Two comments, each asked about twice (the webhook's one retry)
+    expect(authorReads()).toHaveLength(4)
     const { data: cached } = await service.from('meta_post_authors').select('post_id').eq('post_id', postId)
     expect(cached).toEqual([])
   })

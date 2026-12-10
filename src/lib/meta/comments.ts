@@ -104,6 +104,9 @@ import { errorForLog } from '@/lib/log'
  */
 
 const SOURCE = 'webhook/meta'
+/** The webhook has answered Meta before this runs, so nobody waits on it: longer than the comments tab's 3s */
+const OWNERSHIP_READ_TIMEOUT_MS = 10_000
+const OWNERSHIP_RETRY_PAUSE_MS = 2_000
 /** A public reply longer than this is not one of ours: refuse it */
 const PUBLIC_MAX_CHARS = 300
 const DIGITS = /[0-9٠-٩۰-۹]/
@@ -229,6 +232,25 @@ export function handleFacebookComment({ supabase, channel, comment }: { supabase
   return handleComment(supabase, channel, fromFacebook(comment), FACEBOOK)
 }
 
+/**
+ * Is the post the account's own? Silence costs a comment its reply for good
+ * (it is claimed, and Meta already has its 200), so an unknown is asked once
+ * more. An unknown is never cached, so the second ask reaches Meta again.
+ */
+async function askOwnPost(supabase: SupabaseClient, channel: InboundChannel, comment: InboundComment, platform: CommentPlatform) {
+  const ask = () =>
+    platform.onOwnPost(supabase, channel, comment).catch((error: unknown) => {
+      console.error(`[${SOURCE}] comment ownership check threw`, { channelId: channel.id, commentId: comment.commentId, error: errorForLog(error) })
+      return null
+    })
+  const first = await ask()
+  // With no post id there is nothing to ask about, then or now
+  if (first !== null || !comment.postId) return first
+  console.info(`[${SOURCE}] comment ownership retry`, { channelId: channel.id, commentId: comment.commentId })
+  await new Promise((resolve) => setTimeout(resolve, OWNERSHIP_RETRY_PAUSE_MS))
+  return ask()
+}
+
 /** The opener with the clinic's name; with none, " في {{clinic}}" is dropped whole (the owner's rule) */
 export function openerFor(clinicName: string | null | undefined) {
   const name = clinicName?.trim()
@@ -272,7 +294,7 @@ async function handleComment(supabase: SupabaseClient, channel: InboundChannel, 
 
   // Stored all the same, and not answered: a reply in a thread, a post not the clinic's, a hidden comment
   if (!comment.topLevel) return skip(supabase, channel, comment, 'reply_in_thread')
-  const ownPost = await platform.onOwnPost(supabase, channel, comment)
+  const ownPost = await askOwnPost(supabase, channel, comment, platform)
   if (ownPost !== true) return skip(supabase, channel, comment, ownPost === false ? 'not_own_post' : 'post_unchecked')
   if (read.hidden !== false) return skip(supabase, channel, comment, read.hidden === true ? 'hidden' : 'hidden_unchecked')
 
@@ -383,7 +405,7 @@ async function instagramMediaIsOwn(supabase: SupabaseClient, channel: InboundCha
   const { postId } = comment
   if (!postId) return null
   return postIsOwn(supabase, channel.id, postId, async () => {
-    const { ownership } = await (await instagramReader(supabase, channel.id)).media(postId)
+    const { ownership } = await (await instagramReader(supabase, channel.id, undefined, OWNERSHIP_READ_TIMEOUT_MS)).media(postId)
     return ownership === null ? null : ownership === 'own'
   })
 }

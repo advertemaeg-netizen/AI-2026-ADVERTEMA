@@ -52,7 +52,7 @@ type GraphError = { code?: number; error_subcode?: number; message?: string }
 const NO_SUCH_OBJECT = { code: 100, subcode: 33 }
 
 /** The channel's reads, with its token loaded once. With no token or account, every answer is unknown */
-export async function instagramReader(supabase: SupabaseClient, channelId: string, deadline?: AbortSignal) {
+export async function instagramReader(supabase: SupabaseClient, channelId: string, deadline?: AbortSignal, timeoutMs = READ_TIMEOUT_MS) {
   const { token, businessId } = await channelCredentials(supabase, channelId)
 
   async function get(log: string, path: string): Promise<{ ok: boolean; body: Record<string, unknown>; error: GraphError } | null> {
@@ -60,7 +60,7 @@ export async function instagramReader(supabase: SupabaseClient, channelId: strin
       console.warn(`${log} not_configured`, { channelId })
       return null
     }
-    const timeout = AbortSignal.timeout(READ_TIMEOUT_MS)
+    const timeout = AbortSignal.timeout(timeoutMs)
     try {
       const response = await fetch(`${INSTAGRAM_GRAPH}/${path}`, {
         headers: { Authorization: `Bearer ${token}` },

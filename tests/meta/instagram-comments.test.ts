@@ -324,3 +324,64 @@ describe('the opener', () => {
     expect(openerFor(null).split('\n').slice(1)).toEqual(COMMENT_PRIVATE_OPENER_AR.split('\n').slice(1))
   })
 })
+
+describe('the post’s owner cannot be read (the webhook: 10s, and one retry)', () => {
+  /** The first `failures` reads of the media fail as `how` says; then the owner is `owner` */
+  function owners({ failures = 0, how = 'error', owner = () => ({ owner: { id: mediaOwner }, username: 'clinic' }) as object }: { failures?: number; how?: 'error' | 'timeout'; owner?: () => object } = {}) {
+    let reads = 0
+    mockGraph((call) => {
+      if (isMedia(call)) {
+        reads += 1
+        if (reads > failures) return Response.json(owner())
+        if (how === 'timeout') throw new DOMException('timed out', 'TimeoutError')
+        return Response.json({ error: { code: 1 } }, { status: 500 })
+      }
+      if (isPrivate(call)) return Response.json({ recipient_id: RECIPIENT_IGSID, message_id: `m_PRIVATE_${crypto.randomUUID()}` })
+      return Response.json({ id: `REPLY-${crypto.randomUUID()}` })
+    })
+  }
+  const mediaId = () => `MEDIA-${crypto.randomUUID()}`
+  const cached = async (service: ReturnType<typeof serviceClient>, id: string) => (await service.from('meta_post_authors').select('page_owned').eq('post_id', id)).data
+
+  it.each(['error', 'timeout'] as const)('one failure (%s), then an answer: the comment is replied to', async (how) => {
+    const { service, accountId } = await liveAccount()
+    const output = consoleOutput()
+    const timeouts = vi.spyOn(AbortSignal, 'timeout')
+    owners({ failures: 1, how })
+    const media = mediaId()
+
+    const { id } = await deliverComment(accountId, { mediaId: media })
+
+    expect(graphCalls.map((c) => (isMedia(c) ? 'media' : isPrivate(c) ? 'private' : 'public'))).toEqual(['media', 'media', 'private', 'public'])
+    expect(await claimOf(service, id)).toMatchObject({ decision: 'reply' })
+    expect(await cached(service, media)).toEqual([{ page_owned: true }])
+    expect(timeouts.mock.calls.filter(([ms]) => ms === 10_000)).toHaveLength(2)
+    expect(output()).toContain('comment ownership retry')
+  })
+
+  it('two failures: no reply, two reads and no more, nothing kept', async () => {
+    const { service, accountId } = await liveAccount()
+    consoleOutput()
+    owners({ failures: 2 })
+    const media = mediaId()
+
+    const { id } = await deliverComment(accountId, { mediaId: media })
+
+    expect(graphCalls.map((c) => isMedia(c))).toEqual([true, true])
+    expect(await claimOf(service, id)).toMatchObject({ decision: 'post_unchecked' })
+    expect(await cached(service, media)).toEqual([])
+  })
+
+  it('a definite “not ours” is not asked twice, and is kept', async () => {
+    const { service, accountId } = await liveAccount()
+    consoleOutput()
+    owners({ owner: () => ({ username: 'someone_else' }) })
+    const media = mediaId()
+
+    const { id } = await deliverComment(accountId, { mediaId: media })
+
+    expect(graphCalls.map((c) => isMedia(c))).toEqual([true])
+    expect(await claimOf(service, id)).toMatchObject({ decision: 'not_own_post' })
+    expect(await cached(service, media)).toEqual([{ page_owned: false }])
+  })
+})
