@@ -17,8 +17,8 @@ import { createUser, flushAfter, graphCalls, mockGraph, seedClient, serviceClien
  *     opener that names it: that conversation is keyed by the id Meta answered
  *     the send with, which here (as on Facebook) is NOT the commenter's id;
  *   - the private conversation knows the comment it began from;
- *   - the post is linked: Facebook's from its id, Instagram's read from the
- *     Graph API in one call, and left unlinked when that read fails;
+ *   - the post is linked: Facebook's from its id, Instagram's from its media's
+ *     read, and left unlinked when that read fails;
  *   - another organization sees none of it.
  * Rows are found by content and id, never by created_at order.
  */
@@ -53,15 +53,16 @@ afterEach(() => {
 
 const isPrivate = (call: GraphCall) => call.url.endsWith('/messages')
 const isPublic = (call: GraphCall) => call.url.endsWith('/replies')
-const isPermalinks = (call: GraphCall) => call.url.includes('?ids=')
+const isMedia = (call: GraphCall) => call.url.includes('?fields=owner')
+const isState = (call: GraphCall) => call.url.includes('?fields=hidden')
+let mediaOwner = ''
 
 function meta({ permalinks = true }: { permalinks?: boolean } = {}) {
   mockGraph((call) => {
     if (isPrivate(call)) return Response.json({ recipient_id: RECIPIENT_IGSID, message_id: `m_${crypto.randomUUID()}` })
     if (isPublic(call)) return Response.json({ id: `REPLY-${crypto.randomUUID()}` })
-    if (isPermalinks(call)) {
-      return permalinks ? Response.json({ '17999000000000077': { permalink: PERMALINK, id: '17999000000000077' } }) : Response.json({ error: { code: 190 } }, { status: 400 })
-    }
+    if (isMedia(call)) return Response.json({ owner: { id: mediaOwner }, ...(permalinks ? { permalink: PERMALINK } : {}) })
+    if (isState(call)) return Response.json({ hidden: false, from: { id: COMMENTER } })
     throw new Error(`unexpected Graph call ${call.url}`)
   })
 }
@@ -93,6 +94,7 @@ async function twoComments() {
   if (error) throw error
   await service.from('channel_secrets').insert({ channel_id: channel.id, access_token: TOKEN })
   await service.from('channels').update({ comment_replies_enabled: true }).eq('id', channel.id)
+  mediaOwner = accountId
   meta()
   const first = await deliverComment(accountId, 'التقويم بكام؟')
   const second = await deliverComment(accountId, 'وفي تقسيط؟')
@@ -112,9 +114,12 @@ describe('the comments tab', () => {
     const two = byId.get(second)!
 
     // The first: its own private reply, and the post's one public reply
-    expect(one).toMatchObject({ text: 'التقويم بكام؟', publicReplySent: true, privateReplySent: true, contactName: 'tab_patient', postUrl: PERMALINK })
+    expect(one).toMatchObject({ text: 'التقويم بكام؟', privateReplySent: true, contactName: 'tab_patient', postUrl: PERMALINK, state: 'visible' })
+    expect(one.replies).toHaveLength(1)
+    expect(one.replies[0]).toMatchObject({ state: 'visible', canDelete: true })
+    expect(one.can).toEqual({ reply: true, hide: true, delete: true })
     // The second: its private reply was skipped (one was open), the post already had its public reply
-    expect(two).toMatchObject({ text: 'وفي تقسيط؟', publicReplySent: false, privateReplySent: false, postUrl: PERMALINK })
+    expect(two).toMatchObject({ text: 'وفي تقسيط؟', replies: [], privateReplySent: false, postUrl: PERMALINK })
 
     // The private conversation is keyed by the id Meta answered with, not the commenter's
     const service = serviceClient()
@@ -123,10 +128,10 @@ describe('the comments tab', () => {
     expect(one.contactIdentifier).toBe(COMMENTER)
     expect(two.dmConversationId).toBe(one.dmConversationId)
 
-    // One Graph read for the post links, with the channel's token
-    expect(graphCalls.filter(isPermalinks)).toHaveLength(1)
-    expect(graphCalls[0].url).toBe('https://graph.facebook.com/v26.0/?ids=17999000000000077&fields=permalink')
-    expect(graphCalls[0].headers.authorization).toBe(`Bearer ${TOKEN}`)
+    // One read per post and one per comment and reply, with the channel's token
+    expect(graphCalls.filter(isMedia).map((call) => call.url)).toEqual(['https://graph.facebook.com/v26.0/17999000000000077?fields=owner,username,permalink'])
+    expect(graphCalls.filter(isState)).toHaveLength(3)
+    expect(graphCalls.every((call) => call.headers.authorization === `Bearer ${TOKEN}`)).toBe(true)
 
     // From the private conversation: where it began
     const loaded = await getConversation(one.dmConversationId!)
@@ -167,7 +172,10 @@ describe('the comments tab', () => {
     expect(comment).toMatchObject({
       commentId: '111_333',
       postUrl: 'https://www.facebook.com/111/posts/222',
-      publicReplySent: false,
+      replies: [],
+      // No token on this channel: nothing can be read, so nothing is claimed or offered
+      state: 'unknown',
+      can: { reply: false, hide: false, delete: false },
       privateReplySent: false,
       dmConversationId: null,
       channel: { type: 'facebook' },

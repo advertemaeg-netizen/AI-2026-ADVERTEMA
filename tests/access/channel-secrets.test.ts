@@ -37,7 +37,7 @@ import { signJwt } from '../harness/jwt'
 
 type Who = 'super' | 'superImpersonating' | 'orgAdmin' | 'clientAdmin' | 'teamMember' | 'anon'
 const EVERYONE: Who[] = ['super', 'superImpersonating', 'orgAdmin', 'clientAdmin', 'teamMember', 'anon']
-const TABLES = ['channel_secrets', 'processed_meta_messages', 'meta_comment_replies', 'meta_connect_pending', 'meta_pending_statuses', 'meta_post_authors'] as const
+const TABLES = ['channel_secrets', 'processed_meta_messages', 'meta_comment_replies', 'meta_connect_pending', 'meta_pending_statuses', 'meta_post_authors', 'meta_comment_actions'] as const
 
 // Serialised, retried and watched by the access project's global fetch (tests/harness/access-fetch.ts)
 const clientWith = (key: string) =>
@@ -52,6 +52,7 @@ let secondChannelId: string
 let clientId: string
 let pendingUserId: string
 const pendingId = crypto.randomUUID()
+const actionId = crypto.randomUUID()
 const inTenMinutes = () => new Date(Date.now() + 600_000).toISOString()
 
 beforeAll(async () => {
@@ -78,6 +79,8 @@ beforeAll(async () => {
   if (statusError) throw statusError
   const { error: authorError } = await service.from('meta_post_authors').insert({ post_id: `post.fixture.${channelId}`, channel_id: channelId, page_owned: true })
   if (authorError) throw authorError
+  const { error: actionError } = await service.from('meta_comment_actions').insert({ id: actionId, client_id: clientId, channel_id: channelId, comment_id: 'comment.fixture', action: 'hide', ok: true })
+  if (actionError) throw actionError
   pendingUserId = (await createUser('org_admin', seeded.organizationId, 'connecting')).id
   const { error: pendingError } = await service.from('meta_connect_pending').insert({
     id: pendingId,
@@ -150,6 +153,12 @@ async function statementsFor(who: Who, table: (typeof TABLES)[number]) {
       fixture: `post.fixture.${channelId}`,
       probe: { post_id: `post.probe.${who}.${channelId}`, channel_id: secondChannelId, page_owned: 'true' },
       change: { page_owned: 'false' },
+    },
+    meta_comment_actions: {
+      key: 'id',
+      fixture: actionId,
+      probe: { id: crypto.randomUUID(), client_id: clientId, channel_id: secondChannelId, comment_id: `comment.probe.${who}`, action: 'delete', ok: 'true' },
+      change: { comment_id: 'changed' },
     },
     meta_connect_pending: {
       key: 'id',
@@ -258,6 +267,8 @@ describe('channel_secrets and processed_meta_messages are the server\'s alone', 
     expect(pending).toEqual([{ id: pendingId, access_token: 'SYS-not-a-real-token' }])
     const { data: author } = await service.from('meta_post_authors').select('page_owned').eq('post_id', `post.fixture.${channelId}`).single()
     expect(author).toEqual({ page_owned: true })
+    const { data: acted } = await service.from('meta_comment_actions').select('comment_id').eq('id', actionId).single()
+    expect(acted).toEqual({ comment_id: 'comment.fixture' })
   }, 120_000)
 
   it('a repeated delivery id is refused by the key, which is the whole idempotency mechanism', async () => {

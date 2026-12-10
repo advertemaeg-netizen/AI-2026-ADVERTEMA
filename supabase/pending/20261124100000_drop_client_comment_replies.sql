@@ -2,6 +2,10 @@
 -- clients.comment_replies_enabled, dropped
 -- ============================================
 --
+-- RENAMED AGAIN (2026-12-10), from 20261122100000: 20261123100000_meta_comment_actions
+-- entered migrations/, and once that is applied db push refuses a file sorting
+-- before it. What it waits for, below, is unchanged.
+--
 -- WAITING FOR (2026-11-15): back in pending/, renamed from 20261120100000.
 -- It sat in migrations/ unapplied from 2026-11-12, and update.sh refuses to
 -- build while one does, so production stayed on c91606b. Out of the way,

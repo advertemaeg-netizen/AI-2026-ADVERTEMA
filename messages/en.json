@@ -2373,7 +2373,81 @@
       "heading": "No comments yet",
       "body": "As soon as someone comments on one of your posts, you will find the comment here, with the reply that went out."
     },
-    "publicSent": "Public reply sent",
+    "ourReply": "Reply from your account",
+    "edit": {
+      "label": "Edit your reply",
+      "save": "Save changes",
+      "saving": "Saving…"
+    },
+    "facebook": {
+      "state": {
+        "gone": "No longer on Facebook"
+      },
+      "reply": {
+        "tooLong": "This reply is too long for Facebook."
+      },
+      "delete": {
+        "commentTitle": "Delete this comment from Facebook?",
+        "replyTitle": "Delete your reply from Facebook?"
+      },
+      "toast": {
+        "deleted": "Deleted from Facebook"
+      },
+      "errors": {
+        "refused": "Facebook refused. Nothing was changed.",
+        "unconfirmed": "Facebook did not answer. Check the comment before trying again.",
+        "noEffect": "Facebook accepted the request, but the comment did not change."
+      }
+    },
+    "state": {
+      "visible": "Visible",
+      "hidden": "Hidden",
+      "deleted": "Deleted",
+      "gone": "No longer on Instagram",
+      "unknown": "State not checked"
+    },
+    "actions": {
+      "reply": "Reply publicly",
+      "hide": "Hide",
+      "unhide": "Unhide",
+      "edit": "Edit",
+      "delete": "Delete"
+    },
+    "reply": {
+      "placeholder": "Write a public reply",
+      "publicNote": "Anyone who can see the post can see this reply.",
+      "tooLong": "This reply is too long for Instagram.",
+      "send": "Post reply",
+      "sending": "Posting…"
+    },
+    "delete": {
+      "commentTitle": "Delete this comment from Instagram?",
+      "replyTitle": "Delete your reply from Instagram?",
+      "description": "This cannot be undone."
+    },
+    "toast": {
+      "replied": "Reply posted",
+      "edited": "Reply updated",
+      "hidden": "Comment hidden",
+      "unhidden": "Comment visible again",
+      "deleted": "Deleted from Instagram"
+    },
+    "errors": {
+      "impersonating": "You cannot change anything while viewing as this account.",
+      "editedNotSaved": "The reply was changed on Facebook but not saved here.",
+      "unauthorized": "Sign in again to continue.",
+      "forbidden": "Only an admin can do this.",
+      "notFound": "This comment is no longer available.",
+      "validation": "This reply cannot be posted.",
+      "notOwnPost": "This post belongs to another account, so its comments cannot be managed here.",
+      "ownershipUnknown": "We could not confirm that this post is yours. Nothing was changed.",
+      "ownComment": "Your own comment cannot be hidden.",
+      "refused": "Instagram refused. Nothing was changed.",
+      "unconfirmed": "Instagram did not answer. Check the comment before trying again.",
+      "noEffect": "Instagram accepted the request, but the comment did not change.",
+      "postedNotSaved": "The reply was posted but not saved here. Do not post it again.",
+      "unavailable": "This is unavailable right now. Nothing was changed."
+    },
     "privateSent": "Private reply sent",
     "noReply": "No reply",
     "openDm": "Open the private conversation",

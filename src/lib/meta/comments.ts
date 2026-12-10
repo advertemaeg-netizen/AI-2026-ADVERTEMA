@@ -3,6 +3,7 @@ import { randomInt } from 'node:crypto'
 import type { SupabaseClient } from '@supabase/supabase-js'
 import { COMMENT_PRIVATE_OPENER_AR, COMMENT_PUBLIC_INVITE_AR, COMMENT_PUBLIC_SENT_AR } from '@/lib/meta/comment-strings-ar'
 import { conversationFor, isLive, type InboundChannel } from '@/lib/meta/inbound'
+import { instagramReader } from '@/lib/meta/instagram-moderation'
 import {
   INSTAGRAM_MAX_TEXT_BYTES,
   fetchFacebookComment,
@@ -40,6 +41,9 @@ import { errorForLog } from '@/lib/log'
  * price, no doctor named) can be broken: there is no way to write anything
  * new in public. The checks below (no digits, a length cap) are kept anyway:
  * a guarantee and a check that agree are how we find out when one is wrong.
+ * The only other public text is what a manager types in the comments tab
+ * (src/lib/actions/comments.ts): written by a person, posted by their click.
+ * Hiding and deleting are theirs alone too; nothing here does either.
  *
  * THE ORDER, while the client's switch is on:
  *   1. CLAIM the comment id (meta_comment_replies), before anything acts. A
@@ -67,8 +71,9 @@ import { errorForLog } from '@/lib/log'
  *   - a reply inside a comment thread (the platform says how it knows: on
  *     Instagram parent_id is set; on Facebook parent_id is not the post);
  *   - a comment on a post that is not the clinic's own (Facebook: a Page's
- *     feed carries other people's posts; decided 2026-11-06), or whose
- *     author could not be read: unknown is never ours;
+ *     feed carries other people's posts; decided 2026-11-06; on Instagram the
+ *     media's `owner` must be the account, 2026-12-10), or whose author could
+ *     not be read: unknown is never ours;
  *   - a hidden comment (Facebook, decided 2026-11-09): the clinic's
  *     moderation, its own or its Page's filters, is never overridden; no
  *     warm private message to someone hidden for being offensive. Hiding is
@@ -161,11 +166,11 @@ type CommentPlatform = {
   postPublicReply(args: Args): Promise<PublicReplyResult>
 }
 
-/** Instagram: comments arrive only on the account's own media (mentions are another field), with their text; hiding is not read */
+/** Instagram: comments arrive with their text; the media's owner is checked; hiding is not read before answering */
 const INSTAGRAM: CommentPlatform = {
   commentTransport: 'instagram',
   dmTransport: 'instagram',
-  onOwnPost: async () => true,
+  onOwnPost: instagramMediaIsOwn,
   read: async (_supabase, _channel, comment) => ({ ...(comment.text !== undefined ? { text: comment.text } : {}), hidden: false }),
   sendPrivateReply: sendInstagramPrivateReply,
   postPublicReply: postInstagramCommentReply,
@@ -295,10 +300,12 @@ async function handleComment(supabase: SupabaseClient, channel: InboundChannel, 
       await record(supabase, comment.commentId, { private_state: `failed:${result.kind}` })
     }
   }
-  // The comment row says what its private reply did: how a later comment of theirs knows a DM is open
+  // The comment row says what its private reply did: how a later comment of theirs knows a DM is open.
+  // Read again first: a manager may have hidden or deleted it meanwhile, and that is on the same metadata
+  const { data: current } = await supabase.from('messages').select('metadata').eq('id', stored.id).maybeSingle<{ metadata: Record<string, unknown> }>()
   await supabase
     .from('messages')
-    .update({ metadata: { ...stored.metadata, privateReply } })
+    .update({ metadata: { ...(current?.metadata ?? stored.metadata), privateReply } })
     .eq('id', stored.id)
 
   // 5. THE PUBLIC REPLY, one per person per post, ever: set A only if a private message was sent
@@ -343,21 +350,42 @@ async function skip(supabase: SupabaseClient, channel: InboundChannel, comment: 
 }
 
 /**
- * Facebook: whether the comment's post is the Page's own. Read once per post
- * and kept (meta_post_authors): a post's author never changes. Only a
- * definite answer is kept; one that could not be read is asked again next time.
+ * Whether the comment's post is the clinic's own. Read once per post and kept
+ * (meta_post_authors): a post's author never changes. Only a definite answer
+ * is kept; one that could not be read is asked again next time.
  */
-async function facebookPostIsOwn(supabase: SupabaseClient, channel: InboundChannel, comment: InboundComment): Promise<boolean | null> {
-  if (!comment.postId) return null
-  const { data: cached, error } = await supabase.from('meta_post_authors').select('page_owned').eq('post_id', comment.postId).maybeSingle<{ page_owned: boolean }>()
+async function postIsOwn(supabase: SupabaseClient, channelId: string, postId: string, ask: () => Promise<boolean | null>): Promise<boolean | null> {
+  const { data: cached, error } = await supabase.from('meta_post_authors').select('page_owned').eq('post_id', postId).eq('channel_id', channelId).maybeSingle<{ page_owned: boolean }>()
   if (error) throw error
   if (cached) return cached.page_owned
-  const owner = await fetchFacebookPostOwner({ supabase, channelId: channel.id, pageId: comment.accountId, postId: comment.postId })
-  if (owner === null) return null
-  const pageOwned = owner === 'page'
-  const { error: cacheError } = await supabase.from('meta_post_authors').upsert({ post_id: comment.postId, channel_id: channel.id, page_owned: pageOwned }, { onConflict: 'post_id', ignoreDuplicates: true })
-  if (cacheError) console.error(`[${SOURCE}] caching the post's author failed`, { channelId: channel.id, error: errorForLog(cacheError) })
-  return pageOwned
+  const owned = await ask()
+  if (owned === null) return null
+  const { error: cacheError } = await supabase.from('meta_post_authors').upsert({ post_id: postId, channel_id: channelId, page_owned: owned }, { onConflict: 'post_id' })
+  if (cacheError) console.error(`[${SOURCE}] caching the post's author failed`, { channelId, error: errorForLog(cacheError) })
+  return owned
+}
+
+/** Facebook: the post's author is the Page. The comments tab asks through this too */
+export function facebookPostOwnership(supabase: SupabaseClient, { channelId, pageId, postId, deadline }: { channelId: string; pageId: string; postId: string; deadline?: AbortSignal }) {
+  return postIsOwn(supabase, channelId, postId, async () => {
+    const owner = await fetchFacebookPostOwner({ supabase, channelId, pageId, postId, deadline })
+    return owner === null ? null : owner === 'page'
+  })
+}
+
+async function facebookPostIsOwn(supabase: SupabaseClient, channel: InboundChannel, comment: InboundComment): Promise<boolean | null> {
+  if (!comment.postId) return null
+  return facebookPostOwnership(supabase, { channelId: channel.id, pageId: comment.accountId, postId: comment.postId })
+}
+
+/** Instagram: the media's `owner` is the account (src/lib/meta/instagram-moderation.ts) */
+async function instagramMediaIsOwn(supabase: SupabaseClient, channel: InboundChannel, comment: InboundComment): Promise<boolean | null> {
+  const { postId } = comment
+  if (!postId) return null
+  return postIsOwn(supabase, channel.id, postId, async () => {
+    const { ownership } = await (await instagramReader(supabase, channel.id)).media(postId)
+    return ownership === null ? null : ownership === 'own'
+  })
 }
 
 /** The claim: inserted once, or not at all. Whether a row was inserted decides */

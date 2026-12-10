@@ -39,6 +39,7 @@ async function liveAccount({ switchedOn = true }: { switchedOn?: boolean } = {})
   const seeded = await seedClient()
   const service = serviceClient()
   const accountId = `1784${crypto.randomUUID().replace(/\D/g, '').slice(0, 12)}`
+  mediaOwner = accountId
   const { data: channel, error } = await service
     .from('channels')
     .insert({ client_id: seeded.clientId, type: 'instagram', name: 'Instagram', external_id: accountId })
@@ -69,11 +70,15 @@ async function deliverComment(accountId: string, { id = `C-${crypto.randomUUID()
 
 const isPrivate = (call: GraphCall) => call.url.endsWith('/messages')
 const isPublic = (call: GraphCall) => call.url.endsWith('/replies')
+/** The media's owner, read before anything is answered: the account the channel was made for */
+const isMedia = (call: GraphCall) => call.url.includes('?fields=owner')
+let mediaOwner = ''
 
 /** Meta's answers: the private reply's recipient and mid, the public reply's new comment id */
 function meta({ privateFails = false, publicFails = false }: { privateFails?: boolean; publicFails?: boolean } = {}) {
   let replies = 0
   mockGraph((call) => {
+    if (isMedia(call)) return Response.json({ owner: { id: mediaOwner }, username: 'clinic' })
     if (isPrivate(call)) {
       return privateFails
         ? Response.json({ error: { code: 100, error_subcode: 2534025, message: 'The comment is invalid for a private reply' } }, { status: 400 })
@@ -121,8 +126,8 @@ describe('a comment on the client’s media, switch on', () => {
     expect(response.status).toBe(200)
 
     // Two calls, the private one first
-    expect(graphCalls.map((c) => (isPrivate(c) ? 'private' : isPublic(c) ? 'public' : c.url))).toEqual(['private', 'public'])
-    const [privateCall, publicCall] = graphCalls
+    expect(graphCalls.map((c) => (isMedia(c) ? 'media' : isPrivate(c) ? 'private' : isPublic(c) ? 'public' : c.url))).toEqual(['media', 'private', 'public'])
+    const [, privateCall, publicCall] = graphCalls
     expect(privateCall.url).toBe(`https://graph.facebook.com/v26.0/${accountId}/messages`)
     expect(privateCall.headers.authorization).toBe(`Bearer ${TOKEN}`)
     expect(privateCall.body).toEqual({ recipient: { comment_id: id }, message: { text: COMMENT_PRIVATE_OPENER_AR.replace('{{clinic}}', clinicName) } })

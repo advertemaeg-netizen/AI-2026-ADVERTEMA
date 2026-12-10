@@ -32,7 +32,7 @@ import type { SupabaseClient } from '@supabase/supabase-js'
  * direction.
  */
 
-const GRAPH = 'https://graph.facebook.com/v25.0'
+export const GRAPH = 'https://graph.facebook.com/v25.0'
 /** WhatsApp: a free-form message outside the 24-hour customer service window */
 export const OUTSIDE_WINDOW_CODE = 131047
 /** WhatsApp's limit for a text body */
@@ -51,8 +51,6 @@ export const MESSENGER_OUTSIDE_WINDOW = { code: 10, subcodes: [2018278, 2534022]
  */
 export const MESSENGER_MAX_TEXT_LENGTH = 1999
 const ATTEMPT_TIMEOUT_MS = 15_000
-/** A read a dashboard page waits on: shorter than a send's, and its failure costs only a link */
-const PAGE_READ_TIMEOUT_MS = 3_000
 
 export type SendResult =
   /** Delivered to Meta; `messageId` is the outbound id it answered with (a wamid, or Messenger's mid) */
@@ -133,7 +131,7 @@ function isMetaOutsideWindow(error: GraphError) {
 // A DEBT TO UNIFY: WhatsApp and Messenger are on v25.0 (GRAPH), Instagram on v26.0. Two versions
 // is how a behaviour change arrives for one transport and not the other; move all to one, in a
 // change of its own, with a real message on every transport after it.
-const INSTAGRAM_GRAPH = 'https://graph.facebook.com/v26.0'
+export const INSTAGRAM_GRAPH = 'https://graph.facebook.com/v26.0'
 export const INSTAGRAM_MAX_TEXT_BYTES = 1000
 
 type SendArgs = {
@@ -201,7 +199,7 @@ async function send(platform: Platform, { supabase, channelId, to, body }: SendA
   return reported(platform, channelId, { kind: 'failed', ...last, attempts: 2 })
 }
 
-async function channelCredentials(supabase: SupabaseClient, channelId: string): Promise<{ token: string | null; businessId: string | null }> {
+export async function channelCredentials(supabase: SupabaseClient, channelId: string): Promise<{ token: string | null; businessId: string | null }> {
   const { data: secret, error } = await supabase
     .from('channel_secrets')
     .select('access_token, channels(external_id)')
@@ -275,8 +273,8 @@ export function sendInstagramPrivateReply({ supabase, channelId, commentId, body
 }
 
 export type PublicReplyResult =
-  | { kind: 'posted'; commentId: string | null }
-  | { kind: 'failed'; status: number | null; code: number | null }
+  | { kind: 'posted'; commentId: string | null; response?: unknown }
+  | { kind: 'failed'; status: number | null; code: number | null; response?: unknown }
   | { kind: 'not_configured'; missing: 'token' }
   | { kind: 'unsendable'; reason: 'empty' | 'too_long' }
 
@@ -326,29 +324,31 @@ async function postCommentReply(
       signal: AbortSignal.timeout(ATTEMPT_TIMEOUT_MS),
     })
   } catch (cause) {
-    console.warn(`${log} request failed, not retried`, { channelId, commentId, cause: cause instanceof Error ? cause.name : String(cause) })
-    return { kind: 'failed', status: null, code: null }
+    const name = cause instanceof Error ? cause.name : String(cause)
+    console.warn(`${log} request failed, not retried`, { channelId, commentId, cause: name })
+    return { kind: 'failed', status: null, code: null, response: { request_failed: name } }
   }
   const answer = (await response.json().catch(() => ({}))) as { id?: unknown; error?: GraphError }
   if (response.ok) {
     const id = typeof answer.id === 'string' ? answer.id : null
     console.info(`${log} posted`, { channelId, commentId, replyId: id })
-    return { kind: 'posted', commentId: id }
+    return { kind: 'posted', commentId: id, response: answer }
   }
   const code = typeof answer.error?.code === 'number' ? answer.error.code : null
-  console.warn(`${log} refused, not retried`, { channelId, commentId, status: response.status, code })
-  return { kind: 'failed', status: response.status, code }
+  console.warn(`${log} refused, not retried`, { channelId, commentId, status: response.status, code, error_subcode: answer.error?.error_subcode ?? null })
+  return { kind: 'failed', status: response.status, code, response: answer }
 }
 
 /** A read of one field set from the Graph API with the channel's token: the answer, or null on any failure (logged by status and code) */
-async function graphRead(log: string, supabase: SupabaseClient, channelId: string, path: string): Promise<Record<string, unknown> | null> {
+async function graphRead(log: string, supabase: SupabaseClient, channelId: string, path: string, deadline?: AbortSignal): Promise<Record<string, unknown> | null> {
   const { token } = await channelCredentials(supabase, channelId)
   if (!token) {
     console.warn(`${log} not_configured`, { channelId })
     return null
   }
   try {
-    const response = await fetch(`${GRAPH}/${path}`, { headers: { Authorization: `Bearer ${token}` }, signal: AbortSignal.timeout(ATTEMPT_TIMEOUT_MS) })
+    const timeout = AbortSignal.timeout(ATTEMPT_TIMEOUT_MS)
+    const response = await fetch(`${GRAPH}/${path}`, { headers: { Authorization: `Bearer ${token}` }, signal: deadline ? AbortSignal.any([timeout, deadline]) : timeout })
     const answer = (await response.json().catch(() => ({}))) as Record<string, unknown> & { error?: GraphError }
     if (response.ok) return answer
     console.warn(`${log} refused`, { channelId, status: response.status, code: typeof answer.error?.code === 'number' ? answer.error.code : null })
@@ -367,12 +367,14 @@ async function graphRead(log: string, supabase: SupabaseClient, channelId: strin
  * Needs pages_read_engagement (own posts) and pages_read_user_content
  * (visitor posts).
  */
-export async function fetchFacebookPostOwner({ supabase, channelId, pageId, postId }: { supabase: SupabaseClient; channelId: string; pageId: string; postId: string }): Promise<'page' | 'other' | null> {
-  const answer = await graphRead('[facebook/post-author]', supabase, channelId, `${encodeURIComponent(postId)}?fields=from`)
+export async function fetchFacebookPostOwner({ supabase, channelId, pageId, postId, deadline }: { supabase: SupabaseClient; channelId: string; pageId: string; postId: string; deadline?: AbortSignal }): Promise<'page' | 'other' | null> {
+  const answer = await graphRead('[facebook/post-author]', supabase, channelId, `${encodeURIComponent(postId)}?fields=from`, deadline)
   const from = answer && typeof answer.from === 'object' && answer.from !== null ? (answer.from as { id?: unknown }) : null
   const id = typeof from?.id === 'string' ? from.id : typeof from?.id === 'number' ? String(from.id) : null
-  if (!id) return null
-  return id === pageId ? 'page' : 'other'
+  if (id === pageId) return 'page'
+  // Why it is not ours: an answer naming another author, or no answer at all (never cached)
+  console.info('[facebook/post-author] ownership', { channelId, postId, ownership: id ? 'not_own' : 'unknown', basis: id ? 'another_author' : answer ? 'no_author_in_answer' : 'read_failed' })
+  return id ? 'other' : null
 }
 
 /**
@@ -425,44 +427,6 @@ export async function fetchInstagramUsername({ supabase, channelId, igsid }: { s
     console.warn(`${log} request failed`, { channelId, cause: cause instanceof Error ? cause.name : String(cause) })
     return null
   }
-}
-
-/**
- * The permalinks of an Instagram account's posts, for the comments tab's
- * "which post": GET /?ids={media ids}&fields=permalink with the channel's
- * token, one call for up to 50 posts (Graph's multi-id read). The webhook's
- * comment carries the media id only. Whatever cannot be read is left out: the
- * row then shows its post unlinked. Short timeout: a page render waits on it.
- * Needs instagram_business_basic, already held for the comments themselves.
- */
-export async function fetchInstagramPermalinks({ supabase, channelId, mediaIds }: { supabase: SupabaseClient; channelId: string; mediaIds: string[] }): Promise<Map<string, string>> {
-  const log = '[instagram/permalinks]'
-  const links = new Map<string, string>()
-  const ids = [...new Set(mediaIds)].filter((id) => /^[0-9]+$/.test(id)).slice(0, 50)
-  if (ids.length === 0) return links
-  const { token } = await channelCredentials(supabase, channelId)
-  if (!token) {
-    console.warn(`${log} not_configured`, { channelId })
-    return links
-  }
-  try {
-    const response = await fetch(`${INSTAGRAM_GRAPH}/?ids=${ids.join(',')}&fields=permalink`, {
-      headers: { Authorization: `Bearer ${token}` },
-      signal: AbortSignal.timeout(PAGE_READ_TIMEOUT_MS),
-    })
-    const answer = (await response.json().catch(() => ({}))) as Record<string, { permalink?: unknown } | undefined> & { error?: GraphError }
-    if (!response.ok) {
-      console.warn(`${log} refused`, { channelId, status: response.status, code: typeof answer.error?.code === 'number' ? answer.error.code : null })
-      return links
-    }
-    for (const id of ids) {
-      const permalink = answer[id]?.permalink
-      if (typeof permalink === 'string' && permalink.startsWith('https://www.instagram.com/')) links.set(id, permalink)
-    }
-  } catch (cause) {
-    console.warn(`${log} request failed`, { channelId, cause: cause instanceof Error ? cause.name : String(cause) })
-  }
-  return links
 }
 
 /** Every outcome that is not a send is written to the log by kind, with nothing of the message in it */

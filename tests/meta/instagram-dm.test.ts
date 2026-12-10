@@ -57,14 +57,20 @@ async function liveAccount({ comments = false } = {}) {
   const { error: secretError } = await service.from('channel_secrets').insert({ channel_id: channel.id, access_token: TOKEN })
   if (secretError) throw secretError
   if (comments) await service.from('channels').update({ comment_replies_enabled: true }).eq('id', channel.id)
+  mediaOwner = accountId
   return { ...seeded, accountId, channelId: channel.id }
 }
 
 const newPerson = () => `IGSID${crypto.randomUUID().replace(/-/g, '').slice(0, 14)}`
 
+/** The media's owner, read before anything is answered: the account the channel was made for */
+const isMedia = (call: GraphCall) => call.url.includes('?fields=owner')
+let mediaOwner = ''
+
 /** Graph as the tests need it: the profile (a username, or a refusal), the DM send, the private and public replies */
 function graph({ username, recipient }: { username?: string | null; recipient?: string } = {}) {
   mockGraph((call: GraphCall) => {
+    if (isMedia(call)) return Response.json({ owner: { id: mediaOwner } })
     if (call.method === 'GET') {
       return username ? Response.json({ username, id: 'x' }) : Response.json({ error: { code: 230, message: 'never logged' } }, { status: 400 })
     }
@@ -110,7 +116,7 @@ async function rowsOf(conversationId: string) {
 }
 
 const sends = () => graphCalls.filter((c) => c.method === 'POST' && c.url.endsWith('/messages') && (c.body.recipient as { id?: string })?.id)
-const profileFetches = () => graphCalls.filter((c) => c.method === 'GET')
+const profileFetches = () => graphCalls.filter((c) => c.method === 'GET' && !isMedia(c))
 
 describe('a cold Instagram DM', () => {
   it('opens the person’s conversation and is answered through the pipeline by the Instagram send, with no welcome message', async () => {
@@ -278,7 +284,7 @@ describe('the account’s echoes, told apart by the ids we recorded', () => {
     consoleOutput()
     mockGemini(geminiWorks)
     const openerMid = `m_OPENER_${crypto.randomUUID()}`
-    mockGraph((call) => (call.url.endsWith('/replies') ? Response.json({ id: `reply-${crypto.randomUUID()}` }) : Response.json({ recipient_id: person, message_id: openerMid })))
+    mockGraph((call) => (isMedia(call) ? Response.json({ owner: { id: accountId } }) : call.url.endsWith('/replies') ? Response.json({ id: `reply-${crypto.randomUUID()}` }) : Response.json({ recipient_id: person, message_id: openerMid })))
 
     await comment(accountId, person, 'patient', 'بكام؟')
     const opened = (await dmOf(channelId, person))!
