@@ -163,6 +163,37 @@ describe('a cold Instagram DM', () => {
   })
 })
 
+describe('a refused profile read, in the log', () => {
+  it('carries Meta’s code, subcode, trace id and message, without the person’s id or any token-shaped text', async () => {
+    const { accountId } = await liveAccount()
+    const person = newPerson()
+    const output = consoleOutput()
+    mockGemini(geminiWorks)
+    mockGraph((call: GraphCall) => {
+      if (isMedia(call)) return Response.json({ owner: { id: mediaOwner } })
+      if (call.method === 'GET') {
+        return Response.json(
+          { error: { code: 100, error_subcode: 33, fbtrace_id: 'AbCdEf123456', message: `Unsupported get request. Object with ID '${person}' does not exist, or the permission pages_messaging is missing. EAAGsecretsecretsecretsecret123` } },
+          { status: 400 },
+        )
+      }
+      return Response.json({ recipient_id: person, message_id: `m_OUT_${crypto.randomUUID()}` })
+    })
+
+    await dm(accountId, person, { text: 'مرحبا' })
+
+    const logged = output()
+    expect(logged).toContain('[instagram/profile] no username')
+    expect(logged).toContain('"code":100')
+    expect(logged).toContain('"error_subcode":33')
+    expect(logged).toContain('"fbtrace_id":"AbCdEf123456"')
+    expect(logged).toContain('Unsupported get request. Object with ID \'[id]\' does not exist')
+    expect(logged).toContain('pages_messaging')
+    expect(logged).not.toContain(person)
+    expect(logged).not.toContain('EAAGsecret')
+  })
+})
+
 describe('the conversation’s name', () => {
   it('a person with a comment thread: their DM takes its username, and the profile is not fetched', async () => {
     const { accountId, channelId, clientId } = await liveAccount()

@@ -1,5 +1,6 @@
 import 'server-only'
 import type { SupabaseClient } from '@supabase/supabase-js'
+import { graphRefusal } from '@/lib/meta/graph-log'
 
 /**
  * SENDING, ONE LOOP, ONE PLACE (.scratch/whatsapp-send-design.md §3,
@@ -351,7 +352,7 @@ async function graphRead(log: string, supabase: SupabaseClient, channelId: strin
     const response = await fetch(`${GRAPH}/${path}`, { headers: { Authorization: `Bearer ${token}` }, signal: deadline ? AbortSignal.any([timeout, deadline]) : timeout })
     const answer = (await response.json().catch(() => ({}))) as Record<string, unknown> & { error?: GraphError }
     if (response.ok) return answer
-    console.warn(`${log} refused`, { channelId, status: response.status, code: typeof answer.error?.code === 'number' ? answer.error.code : null })
+    console.warn(`${log} refused`, { channelId, status: response.status, ...graphRefusal(answer.error) })
     return null
   } catch (cause) {
     console.warn(`${log} request failed`, { channelId, cause: cause instanceof Error ? cause.name : String(cause) })
@@ -404,8 +405,9 @@ export async function fetchFacebookComment({ supabase, channelId, commentId }: {
  * token. For naming the conversation when no comment of theirs gave it.
  * Meta answers this only for someone who has messaged the account, and
  * before Advanced Access only for people with a role on the app. Null on
- * any failure, logged by status and code; never retried, never the username
- * in the log.
+ * any failure, logged by status, code, subcode, trace id and Meta's message
+ * (the id asked about taken out of it: graph-log.ts); never retried, never
+ * the username in the log.
  */
 export async function fetchInstagramUsername({ supabase, channelId, igsid }: { supabase: SupabaseClient; channelId: string; igsid: string }): Promise<string | null> {
   const log = '[instagram/profile]'
@@ -421,7 +423,8 @@ export async function fetchInstagramUsername({ supabase, channelId, igsid }: { s
     })
     const answer = (await response.json().catch(() => ({}))) as { username?: unknown; error?: GraphError }
     if (response.ok && typeof answer.username === 'string' && answer.username.trim()) return answer.username.trim()
-    console.warn(`${log} no username`, { channelId, status: response.status, code: typeof answer.error?.code === 'number' ? answer.error.code : null })
+    // Meta's own words, with the id we asked about taken out: the person's id is never logged
+    console.warn(`${log} no username`, { channelId, status: response.status, ...graphRefusal(answer.error, [igsid]) })
     return null
   } catch (cause) {
     console.warn(`${log} request failed`, { channelId, cause: cause instanceof Error ? cause.name : String(cause) })

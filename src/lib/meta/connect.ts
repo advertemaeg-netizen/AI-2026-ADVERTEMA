@@ -1,4 +1,5 @@
 import 'server-only'
+import { loggable } from '@/lib/meta/graph-log'
 
 /**
  * CONNECTING A PAGE AND AN INSTAGRAM ACCOUNT: Facebook Login for Business,
@@ -137,21 +138,6 @@ export function dialogUrl({ appId, configId, redirectUri, state }: { appId: stri
 
 /** `subcode` and `message` are Graph's error_subcode and error.message, the message cleaned by `loggable` */
 type Answer = { ok: true; body: Record<string, unknown> } | { ok: false; status: number | null; code: number | null; subcode?: number | null; message?: string | null }
-
-/**
- * Graph's error.message for the log: developer text written about the request
- * (never error_user_msg, which is shown to a person). Any run of 20 or more
- * token characters (a token, a code, an app secret, `id|secret`) is replaced,
- * and it is cut at 500 characters. Ids (15 to 17 digits) stay: they are what
- * the message is about. So does a run of only lowercase letters and
- * underscores (a trailing period allowed): that is a permission's name, and
- * `pages_read_engagement` (21) was redacted out of the very message that
- * named it (2026-12-06). No token or secret is made of those alone.
- */
-function loggable(message: unknown): string | null {
-  if (typeof message !== 'string') return null
-  return message.replace(/[A-Za-z0-9_|.~-]{20,}/g, (run) => (/^[a-z_]+\.*$/.test(run) ? run : '[redacted]')).slice(0, 500)
-}
 
 async function call(path: string, init: { token?: string; form?: Record<string, string>; query?: Record<string, string> } = {}): Promise<Answer> {
   const url = new URL(`${GRAPH}/${path}`)
