@@ -125,8 +125,6 @@
     "addDescription": "Enter the client details. You can change them later.",
     "editTitle": "Edit client",
     "editDescription": "Update the client details and click save.",
-    "deleteTitle": "Delete client?",
-    "deleteDescription": "\"{name}\" will be permanently deleted along with all of its channels, conversations and leads. This cannot be undone.",
     "actions": "Actions",
     "fields": {
       "name": "Client name",
@@ -153,8 +151,7 @@
     },
     "toast": {
       "created": "Client added",
-      "updated": "Client updated",
-      "deleted": "Client deleted"
+      "updated": "Client updated"
     },
     "errors": {
       "unauthorized": "Your session has expired. Please log in again.",

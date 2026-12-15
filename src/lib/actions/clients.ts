@@ -214,18 +214,3 @@ export async function updateClientAction(
   revalidatePath(CLIENTS_PATH, 'page')
   return { ok: true }
 }
-
-export async function deleteClientAction(id: string): Promise<ClientActionResult> {
-  if (await isImpersonating()) return { ok: false, error: 'impersonating' }
-  const { supabase, profile } = await getSession()
-  if (!profile) return { ok: false, error: 'unauthorized' }
-  if (!canManage(profile)) return { ok: false, error: 'forbidden' }
-
-  const { data, error } = await supabase.from('clients').delete().eq('id', id).select('id')
-
-  if (error) return dbError(error)
-  if (!data || data.length === 0) return { ok: false, error: 'notFound' }
-
-  revalidatePath(CLIENTS_PATH, 'page')
-  return { ok: true }
-}

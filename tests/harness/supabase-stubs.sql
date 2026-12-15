@@ -89,6 +89,44 @@ $$;
 revoke execute on function public.test_create_auth_user(text) from public, anon, authenticated;
 grant execute on function public.test_create_auth_user(text) to service_role;
 
+-- Test-only stand-in for deleting a user in the Supabase dashboard: the auth.users row
+-- goes, and the foreign keys take the profile with it (the organization and client stay)
+create function public.test_delete_auth_user(p_id uuid)
+returns void
+language sql
+security definer
+as $$
+  delete from auth.users where id = p_id
+$$;
+
+revoke execute on function public.test_delete_auth_user(uuid) from public, anon, authenticated;
+grant execute on function public.test_delete_auth_user(uuid) to service_role;
+
+-- Test-only: a foreign key that stops one account from being deleted, for tests that
+-- need a step inside a transaction to fail. In its own schema (not exposed, and not a
+-- table of the app's), made on pinning and dropped on unpinning, so it leaves nothing
+-- for other test files. (This file runs before the migrations: public.users only
+-- exists by the time the function is called.)
+create schema test_only;
+
+create function public.test_pin_user(p_id uuid, p_pinned boolean)
+returns void
+language plpgsql
+security definer
+as $$
+begin
+  if p_pinned then
+    execute 'create table test_only.user_pins (user_id uuid primary key references public.users(id))';
+    execute 'insert into test_only.user_pins (user_id) values ($1)' using p_id;
+  else
+    execute 'drop table if exists test_only.user_pins';
+  end if;
+end;
+$$;
+
+revoke execute on function public.test_pin_user(uuid, boolean) from public, anon, authenticated;
+grant execute on function public.test_pin_user(uuid, boolean) to service_role;
+
 -- Test-only: runs one statement and returns the SQLSTATE it failed with, or
 -- null when it succeeded (rolled back either way is NOT promised: a success
 -- stays). A refusal the database makes cannot be asserted over REST here: a
@@ -110,6 +148,23 @@ $$;
 
 revoke execute on function public.test_sqlstate(text) from public, anon, authenticated;
 grant execute on function public.test_sqlstate(text) to service_role;
+
+-- Test-only: like test_sqlstate, but also returns the message ("SQLSTATE|message"),
+-- for a refusal whose reason is the thing being asserted. null when it succeeded.
+create function public.test_error(statement text)
+returns text
+language plpgsql
+as $$
+begin
+  execute statement;
+  return null;
+exception when others then
+  return sqlstate || '|' || sqlerrm;
+end;
+$$;
+
+revoke execute on function public.test_error(text) from public, anon, authenticated;
+grant execute on function public.test_error(text) to service_role;
 
 -- Test-only: an auth user created with sign-up metadata, as supabase.auth.signUp
 -- leaves one (the profile row is made by the triggers on auth.users)

@@ -2,7 +2,7 @@
 
 import { useState } from 'react'
 import { useFormatter, useTranslations } from 'next-intl'
-import { BookOpen, Bot, Building2, FlaskConical, MoreHorizontal, Pencil, Radio, Trash2 } from 'lucide-react'
+import { BookOpen, Bot, Building2, FlaskConical, MoreHorizontal, Pencil, Radio } from 'lucide-react'
 import { Link } from '@/i18n/navigation'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
@@ -22,7 +22,6 @@ import {
 } from '@/components/ui/table'
 import type { Client, ClientStatus } from '@/lib/types/clients'
 import { ClientFormDialog } from './client-form-dialog'
-import { DeleteClientDialog } from './delete-client-dialog'
 
 const STATUS_VARIANT: Record<ClientStatus, 'default' | 'secondary' | 'outline'> = {
   active: 'default',
@@ -35,7 +34,6 @@ export function ClientsTable({ clients, canManage }: { clients: Client[]; canMan
   const tCommon = useTranslations('common')
   const format = useFormatter()
   const [editing, setEditing] = useState<Client | null>(null)
-  const [deleting, setDeleting] = useState<Client | null>(null)
 
   if (clients.length === 0) {
     return (
@@ -82,13 +80,6 @@ export function ClientsTable({ clients, canManage }: { clients: Client[]; canMan
           <DropdownMenuItem onSelect={() => setEditing(client)}>
             <Pencil />
             {tCommon('edit')}
-          </DropdownMenuItem>
-          <DropdownMenuItem
-            variant="destructive"
-            onSelect={() => setDeleting(client)}
-          >
-            <Trash2 />
-            {tCommon('delete')}
           </DropdownMenuItem>
         </DropdownMenuContent>
       </DropdownMenu>
@@ -173,14 +164,6 @@ export function ClientsTable({ clients, canManage }: { clients: Client[]; canMan
           client={editing}
           open
           onOpenChange={(open) => !open && setEditing(null)}
-        />
-      )}
-      {deleting && (
-        <DeleteClientDialog
-          key={deleting.id}
-          client={deleting}
-          open
-          onOpenChange={(open) => !open && setDeleting(null)}
         />
       )}
     </>
