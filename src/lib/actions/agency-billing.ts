@@ -1,5 +1,6 @@
 'use server'
 
+import { namesById } from '@/lib/invoice-names'
 import { revalidatePath } from 'next/cache'
 import { getSession, isImpersonating } from '@/lib/auth/session'
 import { isOrgAdmin } from '@/lib/auth/permissions'
@@ -114,14 +115,16 @@ export async function getAgencyClientInvoices(): Promise<Invoice[]> {
 
   const { data, error } = await session.supabase
     .from('invoices')
-    .select('*, client:clients(name)')
+    .select('*')
     .eq('organization_id', session.organizationId)
     .eq('billed_to', 'agency')
     .order('created_at', { ascending: false })
     .limit(500)
-    .returns<(Invoice & { client: { name: string } | null })[]>()
+    .returns<Invoice[]>()
   if (error) throw new Error(`Failed to load invoices: ${error.code}`)
-  return (data ?? []).map(({ client, ...row }) => ({ ...normalizeInvoice(row), client_name: client?.name ?? '' }))
+  const rows = data ?? []
+  const clients = await namesById(session.supabase, 'clients', rows.map((row) => row.client_id))
+  return rows.map((row) => ({ ...normalizeInvoice(row), client_name: (row.client_id && clients.get(row.client_id)) || '' }))
 }
 
 /** Prefill for a new client invoice: the client's monthly effective price and the month after its current period. */

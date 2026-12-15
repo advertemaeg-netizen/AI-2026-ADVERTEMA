@@ -1,5 +1,6 @@
 'use server'
 
+import { namesById } from '@/lib/invoice-names'
 import { revalidatePath } from 'next/cache'
 import { getSession, isImpersonating } from '@/lib/auth/session'
 import { isSuperAdmin } from '@/lib/auth/permissions'
@@ -326,7 +327,7 @@ export async function getAllInvoices(filters: {
 
   let query = session.supabase
     .from('invoices')
-    .select('*, organization:organizations(name), client:clients(name)')
+    .select('*')
     .order('created_at', { ascending: false })
     .limit(500)
   if ((INVOICE_STATUSES as readonly string[]).includes(filters.status ?? '')) query = query.eq('status', filters.status!)
@@ -335,14 +336,15 @@ export async function getAllInvoices(filters: {
   }
   if ((BILLED_TO as readonly string[]).includes(filters.billedTo ?? '')) query = query.eq('billed_to', filters.billedTo!)
 
-  const { data, error } = await query.returns<
-    (Invoice & { organization: { name: string } | null; client: { name: string } | null })[]
-  >()
+  const { data, error } = await query.returns<Invoice[]>()
   if (error) throw new Error(`Failed to load invoices: ${error.code}`)
-  return (data ?? []).map(({ organization, client, ...row }) => ({
+  const rows = data ?? []
+  const organizations = await namesById(session.supabase, 'organizations', rows.map((row) => row.organization_id))
+  const clients = await namesById(session.supabase, 'clients', rows.map((row) => row.client_id))
+  return rows.map((row) => ({
     ...normalizeInvoice(row),
-    organization_name: organization?.name ?? '',
-    client_name: client?.name ?? undefined,
+    organization_name: organizations.get(row.organization_id) ?? '',
+    client_name: (row.client_id && clients.get(row.client_id)) || undefined,
   }))
 }
 
