@@ -81,10 +81,12 @@ describe('adding and editing a branch', () => {
     expect(await createBranchAction(world.clientId, TAGAMMU)).toEqual({ ok: true, linkedLeads: 0 })
     expect(await createBranchAction(world.clientId, MAADI)).toEqual({ ok: true, linkedLeads: 1 })
     const branches = await branchesInDb()
-    expect(branches.map((b) => b.name)).toEqual([DEFAULT_NAME, 'التجمع الخامس', 'المعادي'])
-    expect(branches[2].business_hours).toEqual(MAADI.business_hours)
+    // By name, not by position: the test database's clock can stamp the first branch last (AGENTS.md)
+    expect(branches.map((b) => b.name).sort()).toEqual([DEFAULT_NAME, 'التجمع الخامس', 'المعادي'].sort())
+    const maadi = branches.find((b) => b.name === 'المعادي')!
+    expect(maadi.business_hours).toEqual(MAADI.business_hours)
     const { data: lead } = await admin.from('leads').select('branch_id').eq('id', named).single()
-    expect(lead!.branch_id).toBe(branches[2].id)
+    expect(lead!.branch_id).toBe(maadi.id)
   })
 
   // What Ahmed does first on the demo: the branch the migration made becomes المعادي

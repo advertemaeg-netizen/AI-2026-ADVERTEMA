@@ -117,7 +117,7 @@ async function messagesOf(service: ReturnType<typeof serviceClient>, conversatio
     .from('messages')
     .select('role, content, metadata')
     .eq('conversation_id', conversationId)
-    .order('created_at', { ascending: true })
+    .order('seq', { ascending: true })
     .returns<{ role: string; content: string; metadata: Record<string, unknown> | null }[]>()
   return data ?? []
 }
