@@ -2,6 +2,7 @@ import { getTranslations } from 'next-intl/server'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
 import { requireSuperAdmin } from '@/lib/auth/guards'
 import { getOrganizations } from '@/lib/actions/admin'
+import { getProtectedOrganizations } from '@/lib/actions/admin-delete-client'
 import { parseOrgListParams } from '@/lib/admin-list'
 import { CustomersTable } from '../_components/customers-table'
 
@@ -11,7 +12,7 @@ export default async function AdminCustomersPage({ params, searchParams }: PageP
 
   const t = await getTranslations('admin.customers')
   const list = parseOrgListParams(await searchParams)
-  const all = await getOrganizations(list.q, list.sort)
+  const [all, protectedReasons] = await Promise.all([getOrganizations(list.q, list.sort), getProtectedOrganizations()])
   const organizations = all.filter(
     (org) =>
       (!list.status || org.isActive === (list.status === 'active')) && (!list.type || org.orgType === list.type)
@@ -30,7 +31,7 @@ export default async function AdminCustomersPage({ params, searchParams }: PageP
           <CardDescription>{t('count', { count: organizations.length })}</CardDescription>
         </CardHeader>
         <CardContent>
-          <CustomersTable organizations={organizations} params={list} showFilters />
+          <CustomersTable organizations={organizations} params={list} showFilters protectedReasons={protectedReasons} />
         </CardContent>
       </Card>
     </div>

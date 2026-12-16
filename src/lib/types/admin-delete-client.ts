@@ -61,3 +61,22 @@ export type DeleteOrganizationPlan = {
 }
 
 export type PreviewOrganizationDeletionResult = { ok: true; plan: DeleteOrganizationPlan } | { ok: false; error: DeleteClientError }
+
+/** One row of the customers list, as deleting it would go: an agency with its clients, or a direct business */
+export type CustomerDeletionPreview = {
+  name: string
+  slug: string
+  orgType: 'agency' | 'direct'
+  protected: string | null
+  orphaned: boolean
+  clients: { id: string; name: string }[]
+  /** Rows per table that go, all clients together */
+  counts: Record<string, number>
+  kept: { ai_usage: number; invoices: number }
+  users: DeleteClientPlan['users']
+  channels: DeleteClientPlan['channels']
+  /** Storage objects that would be removed */
+  files: number
+}
+
+export type PreviewCustomerDeletionResult = { ok: true; preview: CustomerDeletionPreview } | { ok: false; error: DeleteClientError }

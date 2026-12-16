@@ -7,14 +7,17 @@ import { isSuperAdmin } from '@/lib/auth/permissions'
 import { createAdminClient } from '@/lib/supabase/admin'
 import { unsubscribeChannelStrict, type StrictOutcome } from '@/lib/meta/unsubscribe'
 import { UUID_PATTERN } from '@/lib/types/clients'
+import { confirmsName } from '@/lib/confirm-name'
 import { KNOWLEDGE_BUCKET } from '@/lib/types/knowledge'
 import type {
   DeleteClientError,
   DeleteClientPlan,
+  CustomerDeletionPreview,
   DeleteClientResult,
   DeleteOrganizationPlan,
   MetaChannelFailure,
   PreviewClientDeletionResult,
+  PreviewCustomerDeletionResult,
   PreviewOrganizationDeletionResult,
 } from '@/lib/types/admin-delete-client'
 import { errorForLog } from '@/lib/log'
@@ -178,7 +181,7 @@ export async function deleteClientPermanently(input: {
   const plan = preview.data as DeleteClientPlan
   // Checked here too so that nothing is asked of Meta for a client that will be refused anyway
   if (plan.protected) return { ok: false, error: 'protected' }
-  if (input.confirmName !== plan.client.name) return { ok: false, error: 'nameMismatch' }
+  if (!confirmsName(input.confirmName, plan.client.name)) return { ok: false, error: 'nameMismatch' }
 
   // 2. Meta, before any row goes
   const { meta, failures } = await detachFromMeta(admin, plan.channels, input.acknowledgeNoToken)
@@ -193,7 +196,7 @@ export async function deleteClientPermanently(input: {
     p_client_id: input.clientId,
     p_actor: actorId,
     p_dry_run: false,
-    p_confirm_name: input.confirmName,
+    p_confirm_name: plan.client.name,
     p_meta: meta,
     p_storage: objects,
   })
@@ -245,7 +248,7 @@ export async function deleteOrganizationPermanently(input: {
   if (!preview.data) return { ok: false, error: 'notFound' }
   const plan = preview.data as DeleteOrganizationPlan
   if (plan.protected) return { ok: false, error: 'protected' }
-  if (input.confirmName !== plan.organization.name) return { ok: false, error: 'nameMismatch' }
+  if (!confirmsName(input.confirmName, plan.organization.name)) return { ok: false, error: 'nameMismatch' }
   if (plan.organization.org_type === 'direct' && plan.clients.length > 0) return { ok: false, error: 'directHasClient' }
   const current = plan.clients.map((c) => c.client.id).sort()
   if (current.join() !== [...input.clientIds].sort().join()) return { ok: false, error: 'clientsChanged' }
@@ -264,7 +267,7 @@ export async function deleteOrganizationPermanently(input: {
     p_org_id: input.organizationId,
     p_actor: actorId,
     p_dry_run: false,
-    p_confirm_name: input.confirmName,
+    p_confirm_name: plan.organization.name,
     p_client_ids: input.clientIds,
     p_meta: meta,
     p_storage: objects,
@@ -277,4 +280,127 @@ export async function deleteOrganizationPermanently(input: {
   const storageLeft = await removeFiles(admin, objects, 'organization_id', input.organizationId)
   revalidatePath('/[locale]/admin', 'layout')
   return { ok: true, counts: (data as { counts: Record<string, number> }).counts, storageLeft }
+}
+
+/*
+ * THE CUSTOMERS LIST: ONE ROW IS ONE ORGANIZATION. An agency's row deletes the
+ * agency with its clients; a direct business's row deletes its client (which
+ * takes the organization with it). The name asked for is the row's.
+ */
+
+type Customer = { name: string; slug: string; org_type: 'agency' | 'direct' }
+
+async function customer(admin: SupabaseClient, organizationId: string) {
+  const { data: org, error } = await admin.from('organizations').select('name, slug, org_type').eq('id', organizationId).maybeSingle<Customer>()
+  if (error) throw error
+  if (!org) return null
+  const { data: clients, error: clientsError } = await admin.from('clients').select('id').eq('organization_id', organizationId).returns<{ id: string }[]>()
+  if (clientsError) throw clientsError
+  // The one client of a direct business, when it has one
+  return { org, directClientId: org.org_type === 'direct' && clients.length === 1 ? clients[0].id : null }
+}
+
+export async function previewCustomerDeletion(organizationId: string): Promise<PreviewCustomerDeletionResult> {
+  const checked = await gate(organizationId)
+  if (!checked.ok) return checked
+  const found = await customer(checked.admin, organizationId)
+  if (!found) return { ok: false, error: 'notFound' }
+  const { org, directClientId } = found
+
+  let preview: Omit<CustomerDeletionPreview, 'name' | 'slug' | 'orgType' | 'files'>
+  if (directClientId) {
+    const result = await previewClientDeletion(directClientId)
+    if (!result.ok) return result
+    const { plan } = result
+    preview = {
+      protected: plan.protected,
+      orphaned: plan.orphaned,
+      clients: [{ id: plan.client.id, name: plan.client.name }],
+      counts: plan.counts,
+      kept: plan.kept,
+      users: plan.users,
+      channels: plan.channels,
+    }
+  } else {
+    const result = await previewOrganizationDeletion(organizationId)
+    if (!result.ok) return result
+    const { plan } = result
+    const counts: Record<string, number> = { ...plan.counts, clients: plan.clients.length }
+    for (const client of plan.clients) {
+      for (const [table, n] of Object.entries(client.counts)) {
+        // The organization's own list of accounts is the whole one; `clients` is counted above
+        if (table !== 'users' && table !== 'clients' && table !== 'organizations') counts[table] = (counts[table] ?? 0) + n
+      }
+    }
+    preview = {
+      protected: plan.protected,
+      orphaned: plan.orphaned,
+      clients: plan.clients.map((c) => ({ id: c.client.id, name: c.client.name })),
+      counts,
+      kept: plan.kept,
+      users: plan.users,
+      channels: plan.clients.flatMap((c) => c.channels),
+    }
+  }
+
+  let files = 0
+  for (const client of preview.clients) {
+    const objects = await listClientObjects(checked.admin, client.id)
+    if (!objects) return { ok: false, error: 'storageList' }
+    files += objects.length
+  }
+  return { ok: true, preview: { ...preview, name: org.name, slug: org.slug, orgType: org.org_type, files } }
+}
+
+export async function deleteCustomer(input: {
+  organizationId: string
+  /** What the admin typed: the row's name, as it looks */
+  confirmName: string
+  /** The clients the preview listed */
+  clientIds: string[]
+  acknowledgeNoToken?: string[]
+}): Promise<DeleteClientResult> {
+  const checked = await gate(input.organizationId)
+  if (!checked.ok) return checked
+  const found = await customer(checked.admin, input.organizationId)
+  if (!found) return { ok: false, error: 'notFound' }
+  const { org, directClientId } = found
+  if (!confirmsName(input.confirmName, org.name, org.slug)) return { ok: false, error: 'nameMismatch' }
+
+  const acknowledgeNoToken = input.acknowledgeNoToken
+  if (directClientId) {
+    if (input.clientIds.join() !== directClientId) return { ok: false, error: 'clientsChanged' }
+    const preview = await previewClientDeletion(directClientId)
+    if (!preview.ok) return preview
+    return deleteClientPermanently({ clientId: directClientId, confirmName: preview.plan.client.name, acknowledgeNoToken })
+  }
+  return deleteOrganizationPermanently({ organizationId: input.organizationId, confirmName: org.name, clientIds: input.clientIds, acknowledgeNoToken })
+}
+
+/** Which rows of the customers list cannot be deleted, and why (deletion_protections) */
+export async function getProtectedOrganizations(): Promise<Record<string, string>> {
+  const { profile } = await getSession()
+  if (!profile || !isSuperAdmin(profile.role)) return {}
+  const admin = createAdminClient()
+
+  const { data: protections, error } = await admin
+    .from('deletion_protections')
+    .select('client_id, email, organization_id, reason')
+    .returns<{ client_id: string | null; email: string | null; organization_id: string | null; reason: string }[]>()
+  if (error) throw new Error(`Failed to load deletion protections: ${error.code}`)
+
+  const reasons: Record<string, string> = {}
+  for (const protection of protections) {
+    if (protection.organization_id) reasons[protection.organization_id] = protection.reason
+    else {
+      const query = protection.client_id
+        ? admin.from('clients').select('organization_id').eq('id', protection.client_id)
+        : // ilike for the case only: the address's own % and _ are escaped
+          admin.from('users').select('organization_id').ilike('email', protection.email!.replace(/[\\%_]/g, '\\$&'))
+      const { data, error: lookupError } = await query.returns<{ organization_id: string | null }[]>()
+      if (lookupError) throw new Error(`Failed to load protected customers: ${lookupError.code}`)
+      for (const row of data) if (row.organization_id) reasons[row.organization_id] ??= protection.reason
+    }
+  }
+  return reasons
 }

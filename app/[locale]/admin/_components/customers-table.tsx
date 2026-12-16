@@ -29,6 +29,7 @@ import { cn } from '@/lib/utils'
 import type { OrgListParams } from '@/lib/admin-list'
 import { ORG_STATUS_FILTERS, ORG_TYPES, type OrganizationOverview, type OrgSortKey } from '@/lib/types/admin'
 import { ImpersonateButton } from './impersonate-button'
+import { DeleteCustomerButton } from './delete-customer-button'
 
 const ALL = 'all'
 
@@ -51,10 +52,13 @@ export function CustomersTable({
   organizations,
   params,
   showFilters = false,
+  protectedReasons,
 }: {
   organizations: OrganizationOverview[]
   params: OrgListParams
   showFilters?: boolean
+  /** Given where rows can be deleted: why each protected organization can't be */
+  protectedReasons?: Record<string, string>
 }) {
   const t = useTranslations('admin.customers')
   const format = useFormatter()
@@ -219,7 +223,12 @@ export function CustomersTable({
                   {org.lastActivityAt ? <RelativeTime date={org.lastActivityAt} /> : t('noActivity')}
                 </TableCell>
                 <TableCell className="text-end">
-                  <ImpersonateButton organizationId={org.id} organizationName={org.name} />
+                  <div className="flex items-start justify-end gap-2">
+                    <ImpersonateButton organizationId={org.id} organizationName={org.name} />
+                    {protectedReasons && (
+                      <DeleteCustomerButton organizationId={org.id} organizationName={org.name} protectedReason={protectedReasons[org.id]} />
+                    )}
+                  </div>
                 </TableCell>
               </TableRow>
             ))}
