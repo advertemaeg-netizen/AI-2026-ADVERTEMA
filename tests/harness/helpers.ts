@@ -9,6 +9,7 @@ const GRAPH_HOST = 'graph.facebook.com'
 // the Graph API's neighbour. cdn.example.com stands for a host that is not Meta's, to see what is sent there
 const MEDIA_HOSTS = new Set(['lookaside.fbsbx.com', 'scontent.xx.fbcdn.net', 'cdn.example.com'])
 const OPENAI_EMBEDDINGS_URL = 'https://api.openai.com/v1/embeddings'
+const OPENAI_TRANSCRIPTIONS_URL = 'https://api.openai.com/v1/audio/transcriptions'
 
 export type GeminiCall = {
   kind: 'reply' | 'analysis' | 'embedding'
@@ -72,6 +73,22 @@ export function mockGemini(handler: GeminiHandler) {
   geminiHandler = handler
 }
 
+/** A speech-to-text call, as the code under test made it: the form's fields, and the file's name, type and size */
+export type TranscriptionCall = { url: string; headers: Record<string, string>; fields: Record<string, string>; file: { name: string; type: string; size: number } | null }
+type TranscriptionHandler = (call: TranscriptionCall) => Response | Promise<Response>
+let transcriptionHandler: TranscriptionHandler | null = null
+export const transcriptionCalls: TranscriptionCall[] = []
+
+/** Answers speech-to-text calls; the handler may throw to stand for a failed request */
+export function mockTranscription(handler: TranscriptionHandler) {
+  transcriptionHandler = handler
+}
+
+/** What OpenAI answers a transcription with: the text, the languages and the seconds billed */
+export function transcriptionAnswer(text: string, seconds: number | null = 5, languages: string[] = ['ar']) {
+  return Response.json({ text, languages: languages.map((code) => ({ code })), ...(seconds !== null ? { usage: { type: 'duration', seconds } } : {}) })
+}
+
 /** A call to Meta's Graph API (the WhatsApp send), as the code under test made it */
 export type GraphCall = { url: string; method: string; headers: Record<string, string>; body: Record<string, unknown> }
 type GraphHandler = (call: GraphCall) => Response | Promise<Response>
@@ -131,6 +148,20 @@ export async function harnessFetch(input: RequestInfo | URL, init?: RequestInit)
     graphCalls.push(call)
     if (!graphHandler) throw new Error('Unexpected Graph API call: use mockGraph() in the test')
     return graphHandler(call)
+  }
+
+  if (url.href === OPENAI_TRANSCRIPTIONS_URL) {
+    const form = init?.body instanceof FormData ? init.body : new FormData()
+    const file = form.get('file')
+    const call: TranscriptionCall = {
+      url: url.href,
+      headers: Object.fromEntries(new Headers(init?.headers)),
+      fields: Object.fromEntries([...form.entries()].flatMap(([key, value]) => (typeof value === 'string' ? [[key, value]] : []))),
+      file: file instanceof Blob ? { name: (file as File).name ?? '', type: file.type, size: file.size } : null,
+    }
+    transcriptionCalls.push(call)
+    if (!transcriptionHandler) throw new Error('Unexpected transcription call: use mockTranscription() in the test')
+    return transcriptionHandler(call)
   }
 
   // Embeddings go to OpenAI, as in production; the same mock answers them
@@ -217,6 +248,8 @@ export function resetHarness() {
   geminiHandler = null
   graphHandler = null
   graphCalls.length = 0
+  transcriptionHandler = null
+  transcriptionCalls.length = 0
   restInterceptors = []
   restCalls.length = 0
   geminiCalls.length = 0
