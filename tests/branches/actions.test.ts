@@ -221,11 +221,16 @@ describe('the page\'s list', () => {
     await addLead({ branch_id: tagammu, appointment_at: '2099-01-01T10:00:00Z' })
     await addLead({ branch_id: tagammu, appointment_at: '2020-01-01T10:00:00Z' })
 
+    // Found by name, not by position: the list is ordered by created_at, and this harness's clock can
+    // stamp a later row earlier (the full check of 2026-12-17, check-20261217T115941Z-bfec04c.log)
     const branches = await getBranches(world.clientId)
-    expect(branches.map((b) => [b.name, b.closures.length, b.leadCount, b.upcomingCount])).toEqual([
-      ['المعادي', 1, 0, 0],
-      ['التجمع الخامس', 0, 2, 1],
-    ])
+    expect(branches).toHaveLength(2)
+    const row = (name: string) => {
+      const found = branches.find((b) => b.name === name)
+      return found && [found.name, found.closures.length, found.leadCount, found.upcomingCount]
+    }
+    expect(row('المعادي')).toEqual(['المعادي', 1, 0, 0])
+    expect(row('التجمع الخامس')).toEqual(['التجمع الخامس', 0, 2, 1])
 
     signInAs(world.teamMember)
     expect(await getBranches(world.clientId)).toEqual([])
