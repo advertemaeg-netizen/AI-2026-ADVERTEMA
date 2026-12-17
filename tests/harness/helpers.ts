@@ -5,6 +5,9 @@ import { signJwt } from './jwt'
 const realFetch = globalThis.fetch
 const GEMINI_HOST = 'generativelanguage.googleapis.com'
 const GRAPH_HOST = 'graph.facebook.com'
+// Where Meta's media is downloaded from, answered by the same handler as the Graph API: a media URL is
+// the Graph API's neighbour. cdn.example.com stands for a host that is not Meta's, to see what is sent there
+const MEDIA_HOSTS = new Set(['lookaside.fbsbx.com', 'scontent.xx.fbcdn.net', 'cdn.example.com'])
 const OPENAI_EMBEDDINGS_URL = 'https://api.openai.com/v1/embeddings'
 
 export type GeminiCall = {
@@ -118,7 +121,7 @@ export async function harnessFetch(input: RequestInfo | URL, init?: RequestInit)
     return geminiHandler(call)
   }
 
-  if (url.host === GRAPH_HOST) {
+  if (url.host === GRAPH_HOST || MEDIA_HOSTS.has(url.host)) {
     const call: GraphCall = {
       url: url.href,
       method: (init?.method ?? 'GET').toUpperCase(),
