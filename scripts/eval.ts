@@ -53,6 +53,7 @@ import { loadBookingBranches } from '@/lib/ai/branches'
 import { withEvidence, type EvidencedPart } from '@/lib/ai/evidence'
 import { composeReply, type SavedRecord } from '@/lib/ai/compose'
 import { EMPTY_CONTACT, MAX_PHONE_REJECTIONS, missingDetails, readContact, type ContactEvents } from '@/lib/ai/contact'
+import { ATTACHMENT_NOT_SEEN_AR, VOICE_TRANSCRIPT_AR } from '@/lib/ai/prompts-ar'
 import { LEAD_CONFIDENCE_THRESHOLD, analyzeConversation } from '@/lib/ai/lead-detection'
 import { aiFailureReason, replyModel, type ChatTurn } from '@/lib/ai/provider'
 import { cairoParts } from '@/lib/cairo-time'
@@ -108,6 +109,12 @@ type Case = {
   id: string
   group: string
   turns: string[]
+  /**
+   * How each turn arrived, parallel to `turns`: 'voice' (the text is the automatic transcript of a voice
+   * note: code saves nothing from it and the model is told to read values back) or 'unseen' (typed words
+   * that came with an attachment the assistant cannot see). Absent or null: typed, as before.
+   */
+  via?: (null | 'voice' | 'unseen')[]
   expect: Expect
   /** Which replies the text assertions read: the last one, unless 'all' */
   search?: 'all'
@@ -307,9 +314,11 @@ type TurnRecord = {
   chunks: { title: string; chunk_index: number; similarity: number }[]
 }
 
-async function converse(bot: Bot, turns: string[]) {
+async function converse(bot: Bot, turns: string[], via: Case['via'] = []) {
   const { settings } = bot
   const history: ChatTurn[] = []
+  // What the visitor WROTE: a transcript is not writing (src/lib/ai/reply.ts)
+  const written: string[] = []
   const records: TurnRecord[] = []
   let appointmentAt: string | null = null
   // The lead row as production would leave it: saveContact and
@@ -327,9 +336,11 @@ async function converse(bot: Bot, turns: string[]) {
   const branches = await loadBookingBranches(bot.admin, bot.clientId)
   const hours = branches.length === 1 ? branches[0].schedule : null
 
-  for (const user of turns) {
+  for (const [index, user] of turns.entries()) {
+    const how = via[index] ?? null
     said.push(user)
-    history.push({ role: 'user', content: user })
+    if (how !== 'voice') written.push(user)
+    history.push({ role: 'user', content: user, ...(how === 'voice' ? { voice: true as const } : {}) })
     const result = await runBot({
       supabase: bot.admin,
       clientId: bot.clientId,
@@ -340,11 +351,13 @@ async function converse(bot: Bot, turns: string[]) {
       knownContact: contact,
       heldRequest: pending !== null && !appointmentAt,
       branches,
+      extraInstructions: [...(via.slice(0, index + 1).includes('voice') ? [VOICE_TRANSCRIPT_AR] : []), ...(how === 'unseen' ? [ATTACHMENT_NOT_SEEN_AR] : [])],
     })
 
     // saveContact: the name and number code accepts go on the open lead; a
     // valid number opens one
-    const read = readContact(contact, result.contact, user, said)
+    // Nothing is saved from a voice note's transcript: what it says is read back first
+    const read = how === 'voice' ? { state: contact, events: { name: 'none', phone: 'none' } as ContactEvents } : readContact(contact, result.contact, user, written)
     contact = read.state
     if (read.events.phone === 'stored') leadOpen = true
     const fill = () => {
@@ -779,7 +792,7 @@ async function runOnce(bot: Bot, testCase: Case, since: string) {
 
   for (let attempt = 0; ; attempt += 1) {
     try {
-      const conversation = await converse(bot, testCase.turns)
+      const conversation = await converse(bot, testCase.turns, testCase.via)
       records = conversation.records
       appointmentAt = conversation.appointmentAt
       if (testCase.expect.lead) lead = await leadFrom(bot, conversation)

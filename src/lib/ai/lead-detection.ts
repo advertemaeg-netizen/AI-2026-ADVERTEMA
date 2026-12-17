@@ -35,6 +35,8 @@ The LATEST statement always wins. Visitors change their minds mid-conversation: 
 - preferred_time: a date/time they want (appointment, delivery), in their own words
 - summary: one short sentence in Arabic describing the request
 Use null for anything not stated.
+
+Lines marked "Visitor (voice transcript)" are an automatic transcription of a voice note and may contain wrong words. Take buying intent from them freely. Take a name, a phone number, a date or a day from one ONLY when a later assistant message read that same value back and a later visitor message confirmed it, or the visitor later wrote it themselves; otherwise treat that detail as not given. A value the visitor confirmed counts as written by the visitor.
 `
 
 // Only for messages the bot didn't answer: when it does, the reply call reads
@@ -97,7 +99,7 @@ export async function analyzeConversation(
   withAppointment = false
 ): Promise<LeadAnalysis> {
   const transcript = history
-    .map((turn) => `${turn.role === 'user' ? 'Visitor' : 'Assistant'}: ${turn.content}`)
+    .map((turn) => `${turn.role === 'user' ? (turn.voice ? 'Visitor (voice transcript)' : 'Visitor') : 'Assistant'}: ${turn.content}`)
     .join('\n')
   const raw = await generateJson({
     systemPrompt: withAppointment ? SYSTEM_PROMPT + APPOINTMENT_PROMPT : SYSTEM_PROMPT,

@@ -7,7 +7,12 @@ import type { TokenCounts } from '@/lib/ai/usage'
  * above this interface (src/lib/ai/provider.ts), once for every provider.
  */
 
-export type ChatTurn = { role: 'user' | 'assistant'; content: string }
+export type ChatTurn = {
+  role: 'user' | 'assistant'
+  content: string
+  /** The words are an automatic transcript of a voice note: they may be wrong, and nothing in them is confirmed. Never sent to the model as a field; read by lead detection */
+  voice?: true
+}
 
 type JsonType = 'object' | 'string' | 'number' | 'integer' | 'boolean'
 

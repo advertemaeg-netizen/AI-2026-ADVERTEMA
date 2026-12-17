@@ -37,6 +37,7 @@ import {
   type LeadsSink,
 } from '@/lib/ai/booking'
 import { composeReply, mentionsName, type SavedRecord } from '@/lib/ai/compose'
+import { ATTACHMENT_NOT_SEEN_AR, VOICE_TRANSCRIPT_AR } from '@/lib/ai/prompts-ar'
 import {
   EMPTY_CONTACT,
   MAX_PHONE_REJECTIONS,
@@ -115,7 +116,10 @@ function commentOrigin(origin: unknown): string | null {
   return typeof text === 'string' && text.trim() ? text.trim() : null
 }
 
-export type HistoryRow = { role: string; content: string; metadata: { contact?: unknown; booking?: unknown; draft?: unknown; origin?: unknown } | null }
+export type HistoryRow = { role: string; content: string; metadata: { contact?: unknown; booking?: unknown; draft?: unknown; origin?: unknown; transcript?: unknown } | null }
+
+/** A visitor's row whose words are the automatic transcript of a voice note (src/lib/meta/inbound.ts writes metadata.transcript) */
+const isTranscript = (row: HistoryRow) => row.role === 'user' && row.metadata?.transcript === true
 
 /**
  * WHERE THE CONVERSATION'S ROWS ARE. The pipeline decides; these calls are
@@ -270,6 +274,8 @@ export async function replyToMessage({
   operation = 'chat_reply',
   knownContact = null,
   surface = 'website',
+  fromVoice = false,
+  attachmentNotSeen = false,
 }: {
   /** Reads the client's settings, branches, limit and knowledge; rows go through `store` */
   supabase: SupabaseClient
@@ -301,6 +307,23 @@ export async function replyToMessage({
   knownContact?: Pick<ContactState, 'phone'> | null
   /** Where the conversation is: the website (and the playground, which shows the widget), or a Meta transport */
   surface?: Surface
+  /**
+   * `message` is the automatic transcript of a voice note, which may be wrong.
+   * Code then saves NOTHING from it: no phone number, no name (readContact is
+   * not run on it), because a mistranscribed digit is a lost customer. The
+   * model is told to say any number, date, day or name back inside its reply
+   * (VOICE_TRANSCRIPT_AR); a value the customer then confirms or types is
+   * saved as any typed one is, and lead detection reads a transcript's
+   * details only once they were read back and confirmed (lead-detection.ts).
+   */
+  fromVoice?: boolean
+  /**
+   * The message came with an attachment the assistant has not read (the
+   * switch is off, the read failed, or the type is not one it reads) and has
+   * typed words too: the model is told so, answers the words, says plainly it
+   * cannot view the attachment, and never comments on what it might show.
+   */
+  attachmentNotSeen?: boolean
 }): Promise<ReplyOutcome> {
   const recent = await store.history(BOT_HISTORY_LIMIT, userMessage.id)
 
@@ -322,8 +345,10 @@ export async function replyToMessage({
   const startedFromComment = recent.map((m) => commentOrigin(m.metadata?.origin)).find(Boolean) ?? null
   const history: ChatTurn[] = recent
     .reverse()
-    .map((m) => ({ role: m.role === 'user' ? 'user' : 'assistant', content: m.content }))
-  const visitorMessages = recent.filter((m) => m.role === 'user').map((m) => m.content)
+    .map((m) => ({ role: m.role === 'user' ? 'user' : 'assistant', content: m.content, ...(isTranscript(m) ? { voice: true as const } : {}) }))
+  // What the visitor WROTE: a transcript is not writing, and no name is taken as given from one
+  const visitorMessages = recent.filter((m) => m.role === 'user' && !isTranscript(m)).map((m) => m.content)
+  const voiceInConversation = fromVoice || recent.some(isTranscript)
   // The bot's own last message (not a person's): a statement is never sent twice in a row (5.4)
   const previousBotReply = recent.findLast((m) => m.role === 'assistant')?.content ?? null
 
@@ -333,8 +358,9 @@ export async function replyToMessage({
   // the plan's limits, before the model is called — and writes it. Reading
   // it costs nothing. A plan decides what a client may SEE, never what is
   // stored. (The name needs the model's report; it is read with the reply.)
-  const early = readContact(previousContact, null, message, visitorMessages)
-  if (early.events.phone === 'stored') {
+  // Not from a voice note's transcript: a digit it got wrong would be saved as the customer's number
+  const early = fromVoice ? null : readContact(previousContact, null, message, visitorMessages)
+  if (early && early.events.phone === 'stored') {
     try {
       await saveContact({
         leads: store.leads,
@@ -503,6 +529,7 @@ export async function replyToMessage({
       branches,
       surface,
       startedFromComment,
+      extraInstructions: [...(voiceInConversation ? [VOICE_TRANSCRIPT_AR] : []), ...(attachmentNotSeen ? [ATTACHMENT_NOT_SEEN_AR] : [])],
     })
     raw = result.raw
 
@@ -510,7 +537,10 @@ export async function replyToMessage({
     // checked and written before the reply is rendered, so the reply can
     // only state what the lead row holds. Always: the name and the number
     // are the product, and no setting turns them off.
-    const read = readContact(previousContact, result.contact, message, visitorMessages, settings.name_strictness)
+    // A voice note's transcript gives code nothing to save: what it says is read back first
+    const read = fromVoice
+      ? { state: previousContact, events: { name: 'none', phone: 'none' } satisfies ContactEvents }
+      : readContact(previousContact, result.contact, message, visitorMessages, settings.name_strictness)
     contact = read.state
     const events: ContactEvents = read.events
     let booking: BookingOutcome = { status: 'none' }

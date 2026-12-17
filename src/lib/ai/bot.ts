@@ -339,6 +339,9 @@ export async function loadBotSettings(supabase: SupabaseClient, clientId: string
     // Unknown values read as unset (it follows the opening hours) and as any name
     booking_mode: BOOKING_MODES.includes(row.booking_mode as BookingMode) ? row.booking_mode : null,
     name_strictness: row.name_strictness === 'two_parts' ? 'two_parts' : 'single',
+    // Missing on a database that predates them: off, like the default
+    understand_voice: row.understand_voice === true,
+    understand_images: row.understand_images === true,
   }
 }
 
@@ -422,6 +425,7 @@ export async function runBot({
   branches,
   surface = 'website',
   startedFromComment = null,
+  extraInstructions = [],
 }: {
   supabase: SupabaseClient
   clientId: string
@@ -441,6 +445,8 @@ export async function runBot({
   surface?: Surface
   /** A DM the comment opener began: what the person wrote in public (buildSystemPrompt) */
   startedFromComment?: string | null
+  /** Added to the end of the system prompt, in order: what the visitor sent besides typed words (VOICE_TRANSCRIPT_AR, ATTACHMENT_NOT_SEEN_AR) */
+  extraInstructions?: string[]
 }): Promise<{
   reply: string
   appointment: AppointmentRequest | null
@@ -458,7 +464,7 @@ export async function runBot({
   const lastUserMessage = [...trimmed].reverse().find((turn) => turn.role === 'user')?.content ?? ''
 
   const retrieval = await retrieveKnowledge(supabase, clientId, lastUserMessage, conversationId)
-  const systemPrompt = buildSystemPrompt(
+  const basePrompt = buildSystemPrompt(
     client,
     settings,
     retrieval.chunks.filter((chunk) => chunk.used),
@@ -474,6 +480,7 @@ export async function runBot({
     surface,
     startedFromComment
   )
+  const systemPrompt = extraInstructions.length > 0 ? `${basePrompt}\n\n${extraInstructions.join('\n\n')}` : basePrompt
 
   const generationStarted = performance.now()
   const text = await generateReply({

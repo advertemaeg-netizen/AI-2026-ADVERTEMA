@@ -1,11 +1,16 @@
 import 'server-only'
 import type { SupabaseClient } from '@supabase/supabase-js'
 import type { ContactState } from '@/lib/ai/contact'
+import { loadBotSettings } from '@/lib/ai/bot'
 import { conversationStore, insertBotReply, replyToMessage, type ReplyOutcome, type ReplyStore } from '@/lib/ai/reply'
+import { readVoiceNote } from '@/lib/meta/voice'
 import { recordResult, type RowMetadata } from '@/lib/meta/delivery'
 import { fetchInstagramUsername, sendInstagramText, sendMessengerText, sendWhatsAppText, type SendResult } from '@/lib/meta/send'
-import type { InboundMessengerEvent, InboundWhatsAppMessage } from '@/lib/meta/webhook'
+import type { InboundMedia, InboundMessengerEvent, InboundWhatsAppMessage } from '@/lib/meta/webhook'
 import {
+  AUDIO_TOO_LONG_AR,
+  MEDIA_FETCH_FAILED_AR,
+  TRANSCRIPTION_FAILED_AR,
   WHATSAPP_HANDOFF_AR,
   WHATSAPP_PLACEHOLDER_AR,
   WHATSAPP_UNAVAILABLE_AR,
@@ -132,6 +137,8 @@ type Inbound = {
   text?: string
   /** A reaction, as stored in metadata: never content the model reads */
   reaction?: Record<string, unknown> | null
+  /** An audio or image: where to fetch it from. Never logged */
+  media?: InboundMedia
   profileName?: string
   knownContact: Pick<ContactState, 'phone'> | null
 }
@@ -166,6 +173,7 @@ export function handleInboundWhatsAppMessage({
     type: message.type,
     ...(message.text !== undefined ? { text: message.text } : {}),
     ...(message.type === 'reaction' ? { reaction: message.reaction ?? null } : {}),
+    ...(message.media ? { media: message.media } : {}),
     ...(message.profileName ? { profileName: message.profileName } : {}),
     // What the transport knows before the first word (the design's §6)
     knownContact: { phone: normalizePhone(`+${message.from}`) },
@@ -223,6 +231,7 @@ export async function handleInboundInstagramEvent({
     from: event.from,
     type: event.type,
     ...(event.text !== undefined ? { text: event.text } : {}),
+    ...(event.media ? { media: event.media } : {}),
     ...(profileName ? { profileName } : {}),
     knownContact: null,
   })
@@ -276,6 +285,7 @@ export function handleInboundMessengerEvent({
         from: event.from,
         type: event.type,
         ...(event.text !== undefined ? { text: event.text } : {}),
+        ...(event.media ? { media: event.media } : {}),
         knownContact: null,
       })
   }
@@ -308,10 +318,15 @@ async function handleInbound(supabase: SupabaseClient, channel: InboundChannel, 
   const isText = Boolean(message.text?.trim())
   if (!isText) {
     // Stored as what it is, so the conversation shows it arrived
-    const { error } = await supabase
+    const { data: placeholder, error } = await supabase
       .from('messages')
       .insert({ conversation_id: conversationId, role: 'user', content: WHATSAPP_PLACEHOLDER_AR[placeholderFor(message.type)], metadata: { [typeKey]: message.type, placeholder: true } })
+      .select('id')
+      .single<{ id: string }>()
     if (error) throw error
+    // A voice note, for a client who has switched voice on: read, and answered as if typed
+    const voice = await understandVoice(supabase, channel, transport, message, conversationId, autoReply, placeholder.id)
+    if (voice) return voice
     // A person has the conversation: they can listen. Otherwise the bot says text only, once per run
     const send = autoReply ? await notice(supabase, transport, channel.id, conversationId, message.from, 'unsupported', WHATSAPP_UNSUPPORTED_AR) : 'none'
     console.info(`[${SOURCE}] not text`, { channelId: channel.id, conversationId, messageId: message.messageId, type: message.type, send })
@@ -321,12 +336,107 @@ async function handleInbound(supabase: SupabaseClient, channel: InboundChannel, 
 
   const { data: userMessage, error: userMessageError } = await supabase
     .from('messages')
-    // What the words came with is kept beside them, out of the content the model reads
+    // What the words came with is kept beside them, out of the content the model reads as history
     .insert({ conversation_id: conversationId, role: 'user', content: text, ...(message.type !== 'text' ? { metadata: { [typeKey]: message.type } } : {}) })
     .select('id')
     .single<{ id: string }>()
   if (userMessageError) throw userMessageError
 
+  // Words that came with something the assistant has not read (an image, a file, a clip): it is told so
+  return answerMessage(supabase, channel, transport, message, conversationId, autoReply, userMessage.id, text, { attachmentNotSeen: message.type !== 'text' })
+}
+
+/**
+ * A VOICE NOTE FOR A CLIENT WHO HAS SWITCHED VOICE ON (bot_settings.understand_voice,
+ * off by default: off, this returns null and nothing here runs). The audio is
+ * transcribed and dropped, never stored; the placeholder row written on arrival
+ * becomes the transcript, and the transcript is answered as typed words are,
+ * with two differences (src/lib/ai/reply.ts, fromVoice): code saves nothing
+ * from it, and the model reads any number, date, day or name back.
+ *
+ * It is read even while a person has the conversation: the audio is not kept,
+ * so the transcript is what staff will have. It is not answered then.
+ *
+ * When it cannot be read the customer is never met with silence (while the
+ * bot is the one answering): each failure has its own reply, sent every time
+ * and not deduplicated. A failure of ours or Meta's marks the conversation
+ * for a person (media_failed: the attachment is not stored here, so staff
+ * look at it in the channel's own app); a voice note the customer must fix,
+ * unclear or too long, does not.
+ */
+async function understandVoice(
+  supabase: SupabaseClient,
+  channel: InboundChannel,
+  transport: Transport,
+  message: Inbound,
+  conversationId: string,
+  autoReply: boolean,
+  rowId: string
+): Promise<InboundDisposition | null> {
+  if (message.type !== 'audio' || !message.media) return null
+  let enabled = false
+  try {
+    enabled = (await loadBotSettings(supabase, channel.client_id)).understand_voice
+  } catch (error) {
+    // Unread settings are today's behaviour: off
+    console.error(`[${SOURCE}] reading the voice switch failed`, { channelId: channel.id, error: errorForLog(error) })
+  }
+  if (!enabled) return null
+
+  const typeKey = `${transport.name}_type`
+  const read = await readVoiceNote({ supabase, channelId: channel.id, clientId: channel.client_id, conversationId, platform: transport.name, media: message.media })
+
+  if (!read.ok) {
+    // Kept on the placeholder row, for whoever opens the conversation
+    const { error } = await supabase.from('messages').update({ metadata: { [typeKey]: message.type, placeholder: true, voice_failed: read.kind } }).eq('id', rowId)
+    if (error) console.error(`[${SOURCE}] noting the failed voice note failed`, { channelId: channel.id, conversationId, error: errorForLog(error) })
+    let send: Sent = 'none'
+    if (autoReply) {
+      if (read.kind === 'fetch_failed') await conversationStore({ supabase, clientId: channel.client_id, conversationId, source: SOURCE }).markForPerson('media_failed')
+      const reply =
+        read.kind === 'unsupported'
+          ? (['unsupported', WHATSAPP_UNSUPPORTED_AR] as const)
+          : read.kind === 'too_long'
+            ? (['audio_too_long', AUDIO_TOO_LONG_AR] as const)
+            : read.kind === 'unclear'
+              ? (['unclear_audio', TRANSCRIPTION_FAILED_AR] as const)
+              : (['media_failed', MEDIA_FETCH_FAILED_AR] as const)
+      send = await notice(supabase, transport, channel.id, conversationId, message.from, reply[0], reply[1])
+    }
+    console.info(`[${SOURCE}] voice note not read`, { channelId: channel.id, conversationId, messageId: message.messageId, kind: read.kind, reason: read.reason, send })
+    return { kind: 'not_text', type: message.type, conversationId, send }
+  }
+
+  const { error } = await supabase
+    .from('messages')
+    .update({
+      content: read.text,
+      metadata: {
+        [typeKey]: message.type,
+        transcript: true,
+        voice: read.voice,
+        ...(read.seconds !== null ? { seconds: read.seconds } : {}),
+        ...(read.truncated ? { truncated: true } : {}),
+        ...(read.languages.length ? { languages: read.languages } : {}),
+      },
+    })
+    .eq('id', rowId)
+  if (error) throw error
+  return answerMessage(supabase, channel, transport, message, conversationId, autoReply, rowId, read.text, { fromVoice: true })
+}
+
+/** The stored message, answered through the pipeline, and the outcome sent back through the transport */
+async function answerMessage(
+  supabase: SupabaseClient,
+  channel: InboundChannel,
+  transport: Transport,
+  message: Inbound,
+  conversationId: string,
+  autoReply: boolean,
+  userMessageId: string,
+  text: string,
+  options: { fromVoice?: boolean; attachmentNotSeen?: boolean }
+): Promise<InboundDisposition> {
   // The reply row is written by the pipeline; it is written as 'sending', and its id kept for the send's answer
   let replyRowId: string | null = null
   const store = trackedStore(
@@ -344,12 +454,14 @@ async function handleInbound(supabase: SupabaseClient, channel: InboundChannel, 
     channel,
     conversationId,
     autoReply,
-    userMessage,
+    userMessage: { id: userMessageId },
     message: text,
     store,
     source: SOURCE,
     knownContact: message.knownContact,
     surface: transport.name,
+    ...(options.fromVoice ? { fromVoice: true } : {}),
+    ...(options.attachmentNotSeen ? { attachmentNotSeen: true } : {}),
   })
 
   let send: Sent = 'none'
@@ -461,7 +573,10 @@ async function sendRow(supabase: SupabaseClient, transport: Transport, channelId
   return result.kind
 }
 
-type Notice = 'handoff' | 'unavailable' | 'unsupported'
+type Notice = 'handoff' | 'unavailable' | 'unsupported' | 'media_failed' | 'unclear_audio' | 'audio_too_long'
+
+/** Said every time it applies: each of these answers one voice note that failed, and a customer who sends it again is answered again, not met with silence */
+const ALWAYS_DUE: Notice[] = ['media_failed', 'unclear_audio', 'audio_too_long']
 type Outbound = { role: string; content: string; metadata: { notice?: string } | null }
 
 /**
@@ -476,6 +591,7 @@ type Outbound = { role: string; content: string; metadata: { notice?: string } |
  *                due again.
  */
 function stillDue(kind: Notice, outbound: Outbound[]) {
+  if (ALWAYS_DUE.includes(kind)) return true
   for (const message of outbound) {
     const notice = message.metadata?.notice
     if (kind === 'handoff') {

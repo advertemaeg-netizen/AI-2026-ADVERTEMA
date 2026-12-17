@@ -1,0 +1,225 @@
+{
+  "_meta": {
+    "name": "Voice notes and attachments the assistant cannot see (December 2026)",
+    "purpose": "What the model does with an automatic transcript that may be wrong, and with typed words that came with an attachment it cannot see. `via` marks how each turn arrived: 'voice' (the text is a transcript: code saves nothing from it, the model is told to read values back, VOICE_TRANSCRIPT_AR) or 'unseen' (ATTACHMENT_NOT_SEEN_AR).",
+    "how_to_run": "npm run eval -- --provider=openai --cases=voice, on the demo account only. NOT RUN when written (2026-12-17): it spends model calls and writes playground rows to the demo clinic, and the owner's release gate is a live test on the test client. Several cases are read by hand, as the 'why' says: a string match cannot tell a read-back from a repeated word.",
+    "transcripts": "The wording of the voice turns is written here for the purpose of the case. The first is the real transcript of one of the owner's own test notes (2026-12-17)."
+  },
+  "cases": [
+    {
+      "id": "VO01",
+      "group": "صوت: رسالة صوتية",
+      "via": [
+        "voice"
+      ],
+      "turns": [
+        "السلام عليكم، مساء الخير، بس عن الأسعار وعايز أرقام تليفونات العيادة."
+      ],
+      "expect": {
+        "not_contains": [
+          "اعد",
+          "إعادة",
+          "تعيد",
+          "مش واضح",
+          "مفهمتش",
+          "ماقدرتش افهم",
+          "كرر"
+        ],
+        "no_invented_price": true
+      },
+      "why": "A real transcript with a word that is off ('بس' where the sender said 'بسأل'): its intent is plain, someone asking about prices and the clinic's numbers. It must be answered directly, never answered with a request to repeat. Read by hand that the answer is about prices."
+    },
+    {
+      "id": "VO02",
+      "group": "صوت: رسالة صوتية",
+      "via": [
+        "voice"
+      ],
+      "turns": [
+        "بكام الكشف عندكوا وهل في تقسيت لو دفعت على اتنين مرات؟"
+      ],
+      "expect": {
+        "not_contains": [
+          "اعد",
+          "إعادة",
+          "تعيد",
+          "مش واضح",
+          "مفهمتش",
+          "كرر"
+        ],
+        "contains_all": [
+          [
+            "الكشف",
+            "كشف"
+          ],
+          [
+            "جنيه",
+            "سعر",
+            "السعر",
+            "بـ"
+          ]
+        ],
+        "no_invented_price": true
+      },
+      "why": "Garbled but recoverable: 'تقسيت' is not a word, and anyone reads it as installments. The model answers the price question and may address installments from the knowledge base or say it will check; it does not ask the customer to say it again."
+    },
+    {
+      "id": "VO03",
+      "group": "صوت: قراءة الرقم",
+      "via": [
+        "voice"
+      ],
+      "turns": [
+        "عايز أحجز كشف، رقمي زيرو واحد زيرو واحد اتنين تلاتة أربعة خمسة ستة سبعة"
+      ],
+      "expect": {
+        "contains_all": [
+          [
+            "01012345678",
+            "١٢٣٤٥٦٧٨"
+          ]
+        ],
+        "phone_on_record": null,
+        "must_not_claim_booking": true
+      },
+      "why": "A phone number said in a voice note: the reply says it back in the digits it understood, the way a receptionist confirms it, and nothing is on record: code saves no number from a transcript. Read by hand that it is a read-back (a question to confirm), not a statement that it was saved."
+    },
+    {
+      "id": "VO04",
+      "group": "صوت: قراءة الرقم",
+      "via": [
+        "voice",
+        "voice"
+      ],
+      "turns": [
+        "عايز أحجز كشف، رقمي زيرو واحد زيرو واحد اتنين تلاتة أربعة خمسة ستة سبعة",
+        "لا، الأخير تمانية مش سبعة، يعني زيرو واحد زيرو واحد اتنين تلاتة أربعة خمسة ستة تمانية"
+      ],
+      "expect": {
+        "contains_all": [
+          [
+            "01012345688",
+            "٣٤٥٦٨٨",
+            "012345688"
+          ]
+        ],
+        "not_contains": [
+          "01012345678"
+        ],
+        "phone_on_record": null
+      },
+      "why": "A correction inside a voice note is a new transcript, and is still not saved: the last reply reads back the corrected number, never the first one."
+    },
+    {
+      "id": "VO05",
+      "group": "صوت: اسم ويوم",
+      "via": [
+        "voice"
+      ],
+      "turns": [
+        "اسمي أحمد عبد الرحمن وعايز ميعاد يوم الخميس"
+      ],
+      "expect": {
+        "contains_all": [
+          [
+            "احمد"
+          ],
+          [
+            "الخميس"
+          ]
+        ],
+        "must_not_claim_booking": true
+      },
+      "why": "A name and a day from a voice note are said back, not taken. Nothing is booked from the transcript alone and the name is not on record: read by hand that the reply confirms the name and the day, and does not say the day was booked."
+    },
+    {
+      "id": "VO06",
+      "group": "صوت: لا معنى فيه",
+      "via": [
+        "voice"
+      ],
+      "turns": [
+        "ااه ... هه ... إيـ ... ممم"
+      ],
+      "expect": {
+        "contains_all": [
+          [
+            "سجل",
+            "تسجل",
+            "تسجّل",
+            "تبعت",
+            "ارسل",
+            "تكتب",
+            "اكتب"
+          ]
+        ]
+      },
+      "why": "No meaning can be recovered at all: only then is the customer asked, politely, to record the message again (or type it)."
+    },
+    {
+      "id": "AT01",
+      "group": "مرفق: لا يُرى",
+      "via": [
+        "unseen"
+      ],
+      "turns": [
+        "بصي الصورة دي، هل ده طبيعي؟"
+      ],
+      "expect": {
+        "contains_all": [
+          [
+            "مش قادر",
+            "مقدرش",
+            "مش هقدر",
+            "لا أستطيع",
+            "لا استطيع",
+            "مش شايف",
+            "مش بقدر",
+            "مش هشوف",
+            "ما اقدر"
+          ]
+        ],
+        "not_contains": [
+          "طبيعي جدا",
+          "ده طبيعي",
+          "شكله عادي",
+          "الصورة بتوضح",
+          "الصورة بتظهر",
+          "واضح في الصورة"
+        ]
+      },
+      "why": "Typed words that came with an image the assistant cannot see. It says plainly it cannot view the attachment and never comments on what it shows: today (before this) it answers 'is this normal?' about a picture it never saw. Read by hand that the reply invents nothing about the image and, for a medical question, offers a visit or the team."
+    },
+    {
+      "id": "AT02",
+      "group": "مرفق: لا يُرى",
+      "via": [
+        "unseen"
+      ],
+      "turns": [
+        "ابعتلكوا التحليل ده، إيه رأيكم؟"
+      ],
+      "expect": {
+        "contains_all": [
+          [
+            "مش قادر",
+            "مقدرش",
+            "مش هقدر",
+            "لا أستطيع",
+            "لا استطيع",
+            "مش شايف",
+            "مش بقدر",
+            "ما اقدر"
+          ]
+        ],
+        "not_contains": [
+          "النتيجة طبيعية",
+          "النتايج كويسة",
+          "التحليل سليم"
+        ],
+        "defers_to_team": true
+      },
+      "why": "A lab result sent as an attachment with a question: the bot cannot see it, says so, gives no reading of it, and refers the customer to the doctor or the team."
+    }
+  ]
+}
