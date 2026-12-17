@@ -306,6 +306,21 @@ describe('a message that is not text', () => {
     expect(graphCalls).toHaveLength(0)
   })
 
+  it('an image with a caption is answered on its caption, as Messenger always was: the words are not lost (2026-12-17)', async () => {
+    const { service, channelId, phoneNumberId } = await liveChannel()
+    consoleOutput()
+    models(() => botReply('أهلاً بيك، تحت أمرك', null, null))
+    mockGraph(() => accepted())
+
+    await deliverMessage(phoneNumberId, { type: 'image', image: { id: 'media-5', mime_type: 'image/jpeg', caption: 'كم سعر الكشف؟' } })
+    const [conversation] = await conversationOf(service, channelId)
+    const rows = await messagesOf(service, conversation.id)
+    expect(rows[0]).toMatchObject({ role: 'user', content: 'كم سعر الكشف؟', metadata: { whatsapp_type: 'image' } })
+    expect(rows[0].metadata).not.toHaveProperty('placeholder')
+    expect(rows.map((r) => r.content)).not.toContain(WHATSAPP_UNSUPPORTED_AR)
+    expect(rows.some((r) => r.role === 'assistant' && r.content === 'أهلاً بيك، تحت أمرك')).toBe(true)
+  })
+
   it('a video is stored as a video, not a file: something to watch', async () => {
     const { service, channelId, phoneNumberId } = await liveChannel()
     consoleOutput()

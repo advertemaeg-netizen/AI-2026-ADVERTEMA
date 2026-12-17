@@ -282,6 +282,28 @@ function messagingEvent(event: Json, party: (id: unknown) => Party | undefined):
 }
 
 /**
+ * WHERE AN INBOUND VOICE NOTE OR IMAGE CAN BE FETCHED FROM, as the delivery
+ * names it. Content, under the rule of everything in this file that is not
+ * deliveryShape: the id and the URL are never logged (a URL identifies the
+ * content, and carries Meta's signature). WhatsApp names a media id, to be
+ * exchanged for a URL that lives five minutes (src/lib/meta/media.ts);
+ * Messenger and Instagram carry the URL itself, in the attachment's payload.
+ * Only audio and image are read: nothing else is ever fetched.
+ */
+export type InboundMedia = {
+  /** WhatsApp: the media id */
+  id?: string
+  /** Messenger and Instagram: the attachment's payload.url */
+  url?: string
+  mimeType?: string
+  /** WhatsApp audio: true for a voice note recorded in the app, false for an audio file sent as one */
+  voice?: boolean
+}
+
+/** The only attachment types whose media is ever fetched */
+export const READABLE_MEDIA_TYPES = ['audio', 'image'] as const
+
+/**
  * AN INBOUND WHATSAPP MESSAGE, WITH ITS CONTENT. For processing only: the
  * sender's number and the text are what the pipeline needs and exactly what
  * the log must never carry (deliveryShape is the log's view). Anything that
@@ -296,8 +318,10 @@ export type InboundWhatsAppMessage = {
   from: string
   /** text, image, audio, interactive… */
   type: string
-  /** The text body, for a text message */
+  /** The text body, for a text message; for an image, video or document, its caption */
   text?: string
+  /** An audio or image message: where to fetch it from. Never logged */
+  media?: InboundMedia
   /** For a reaction: the emoji ("" when one is taken back) and the wamid it was put on */
   reaction?: { emoji: string; messageId?: string }
   /** The sender's WhatsApp profile name, when the delivery carries it */
@@ -307,6 +331,18 @@ export type InboundWhatsAppMessage = {
 
 /** The one WhatsApp webhook field whose messages and statuses are live ones */
 export const WHATSAPP_MESSAGES_FIELD = 'messages'
+
+/** The WhatsApp message types whose words sit in `<type>.caption` */
+const CAPTIONED_TYPES = ['image', 'video', 'document']
+
+/** An audio or image message's media id, mime type and voice-note flag; nothing for any other type */
+function whatsAppMedia(type: string, node: Json | undefined): InboundMedia | undefined {
+  if (!node || !(READABLE_MEDIA_TYPES as readonly string[]).includes(type)) return undefined
+  const id = text(node.id)
+  if (!id) return undefined
+  const mimeType = text(node.mime_type)
+  return { id, ...(mimeType ? { mimeType } : {}), ...(type === 'audio' ? { voice: node.voice === true } : {}) }
+}
 
 export function inboundWhatsAppMessages(payload: unknown): InboundWhatsAppMessage[] {
   const body = isObject(payload) ? payload : {}
@@ -329,7 +365,14 @@ export function inboundWhatsAppMessages(payload: unknown): InboundWhatsAppMessag
         const from = text(message.from)
         const type = text(message.type)
         if (!messageId || !from || !type) continue
-        const textBody = isObject(message.text) ? text(message.text.body) : undefined
+        // The words come with the message as its body, or, on an image, a video
+        // or a document, as the caption under it: message.image.caption. Read
+        // from the body alone (until 2026-12-17) a captioned image looked like a
+        // message with nothing to read, and its words were lost
+        const typed = isObject(message[type]) ? (message[type] as Json) : undefined
+        const caption = CAPTIONED_TYPES.includes(type) ? text(typed?.caption) : undefined
+        const textBody = isObject(message.text) ? text(message.text.body) : caption
+        const media = whatsAppMedia(type, typed)
         const reaction = isObject(message.reaction) ? message.reaction : undefined
         out.push({
           businessId,
@@ -337,6 +380,7 @@ export function inboundWhatsAppMessages(payload: unknown): InboundWhatsAppMessag
           from,
           type,
           ...(textBody !== undefined ? { text: textBody } : {}),
+          ...(media ? { media } : {}),
           ...(reaction ? { reaction: { emoji: text(reaction.emoji) ?? '', ...(text(reaction.message_id) ? { messageId: text(reaction.message_id) } : {}) } } : {}),
           ...(names.get(from) ? { profileName: names.get(from) } : {}),
           ...(text(message.timestamp) !== undefined ? { timestamp: text(message.timestamp) } : {}),
@@ -427,6 +471,8 @@ export type InboundMessengerEvent =
       /** text, or the first attachment's type: image, audio, video, file, sticker, fallback… */
       type: string
       text?: string
+      /** An audio or image attachment: its payload.url. Never logged */
+      media?: InboundMedia
     }
   | {
       kind: 'echo'
@@ -486,7 +532,8 @@ function messagingEvents(payload: unknown, object: 'page' | 'instagram'): Inboun
         } else {
           // A message from the Page itself without the echo flag is not a person writing to it
           if (!sender || sender === pageId) continue
-          out.push({ kind: 'message', pageId, claimId: messageId, messageId, from: sender, type, ...(textBody !== undefined ? { text: textBody } : {}) })
+          const media = messengerMedia(message, type)
+          out.push({ kind: 'message', pageId, claimId: messageId, messageId, from: sender, type, ...(textBody !== undefined ? { text: textBody } : {}), ...(media ? { media } : {}) })
         }
         continue
       }
@@ -505,6 +552,15 @@ function messagingEvents(payload: unknown, object: 'page' | 'instagram'): Inboun
 }
 
 const idOf = (value: unknown) => (typeof value === 'string' ? value : typeof value === 'number' ? String(value) : undefined)
+
+/** The first attachment's payload.url, for an audio or an image only (a sticker is an image carrying a sticker_id, and is not read) */
+function messengerMedia(message: Json, type: string): InboundMedia | undefined {
+  if (!(READABLE_MEDIA_TYPES as readonly string[]).includes(type)) return undefined
+  const attachment = list(message.attachments)[0]
+  const payload = attachment && isObject(attachment.payload) ? attachment.payload : {}
+  const url = text(payload.url)
+  return url ? { url } : undefined
+}
 
 /** A Messenger message's type: its first attachment's (a sticker is an image carrying a sticker_id), or text */
 function messengerType(message: Json): string {
