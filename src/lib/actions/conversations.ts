@@ -44,8 +44,8 @@ const DETAIL_COLUMNS = `
   channel:channels!inner(id, type, name)
 `
 
-// The send state and a bot reply's failure only: the rest of metadata stays on the server
-const MESSAGE_COLUMNS = 'id, conversation_id, role, content, sender_id, created_at, send:metadata->send, delivery:metadata->delivery'
+// The send state, a bot reply's failure and whether the words are a voice note's transcript only: the rest of metadata stays on the server
+const MESSAGE_COLUMNS = 'id, conversation_id, role, content, sender_id, created_at, send:metadata->send, delivery:metadata->delivery, transcript:metadata->transcript'
 
 export async function getConversations(
   filters: ConversationFilters = {}

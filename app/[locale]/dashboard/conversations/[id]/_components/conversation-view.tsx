@@ -3,7 +3,7 @@
 import { useEffect, useMemo, useRef, useState, useTransition } from 'react'
 import { useFormatter, useTranslations } from 'next-intl'
 import { toast } from 'sonner'
-import { ArrowLeft, Bot, MessageSquareQuote, PanelRight, SendHorizontal, UserRoundCheck } from 'lucide-react'
+import { ArrowLeft, Bot, MessageSquareQuote, Mic, PanelRight, SendHorizontal, UserRoundCheck } from 'lucide-react'
 import { Link } from '@/i18n/navigation'
 import { createClient } from '@/lib/supabase/client'
 import { Button } from '@/components/ui/button'
@@ -67,9 +67,9 @@ function upsertMessage(list: Message[], message: Message) {
   return list.map((m) => (m.id === message.id ? { ...m, ...message } : m))
 }
 
-/** A Realtime row: the send state and a bot reply's failure, out of its metadata */
+/** A Realtime row: the send state, a bot reply's failure and whether it is a voice note's transcript, out of its metadata */
 function fromRow(row: Record<string, unknown>): Message {
-  const metadata = (row.metadata ?? null) as { send?: Message['send']; delivery?: Message['delivery'] } | null
+  const metadata = (row.metadata ?? null) as { send?: Message['send']; delivery?: Message['delivery']; transcript?: unknown } | null
   return {
     id: row.id as string,
     conversation_id: row.conversation_id as string,
@@ -79,6 +79,7 @@ function fromRow(row: Record<string, unknown>): Message {
     created_at: row.created_at as string,
     send: metadata?.send ?? null,
     delivery: metadata?.delivery ?? null,
+    transcript: metadata?.transcript === true,
   }
 }
 
@@ -663,6 +664,13 @@ function MessageBubble({
         {message.role === 'assistant' && <Bot className="size-3.5" />}
         {senderLabel} · {time}
       </span>
+      {message.transcript === true && (
+        // The audio is not kept: this is all staff have of it, and it may be wrong
+        <span className="inline-flex items-center gap-1 text-xs text-muted-foreground">
+          <Mic className="size-3.5" />
+          {t('voiceMessageLabel')} · {t('transcriptLabel')}
+        </span>
+      )}
       <div
         className={cn(
           'whitespace-pre-wrap break-words rounded-2xl px-3.5 py-2 text-sm',
