@@ -379,6 +379,8 @@ describe('3. the booking shape is the business\'s', () => {
       business_hours: null,
       booking_mode: 'appointment',
       name_strictness: 'single',
+      understand_voice: false,
+      understand_images: false,
     }
     const prompt = (booking_mode: BotSettingsInput['booking_mode']) =>
       buildSystemPrompt({ name: 'Clinic', industry: null, description: null }, { ...settings, booking_mode }, [], new Date(), EMPTY_CONTACT)

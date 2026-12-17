@@ -31,6 +31,11 @@ export function estimateTokens(text: string) {
   return Math.ceil(arabic / 2.5 + (text.length - arabic) / 4)
 }
 
+/** A transcription: no tokens, the seconds the API billed. Never throws, like every usage write */
+export function recordTranscriptionUsage(context: Omit<AiUsageContext, 'operation'> | undefined, model: string, seconds: number) {
+  return recordAiUsage(context && { ...context, operation: 'transcription' }, model, { promptTokens: 0, completionTokens: 0, totalTokens: 0 }, seconds)
+}
+
 // Models already reported as unpriced by this server instance
 const warnedUnpriced = new Set<string>()
 
@@ -40,7 +45,7 @@ const warnedUnpriced = new Set<string>()
  * that is said out loud (once per model), because a missing price otherwise
  * only shows as AI costs that look lower than they are.
  */
-export async function recordAiUsage(context: AiUsageContext | undefined, model: string, tokens: TokenCounts) {
+export async function recordAiUsage(context: AiUsageContext | undefined, model: string, tokens: TokenCounts, durationSeconds?: number) {
   if (!context) return
   try {
     const { data, error } = await createAdminClient()
@@ -53,6 +58,8 @@ export async function recordAiUsage(context: AiUsageContext | undefined, model: 
         prompt_tokens: Math.max(0, Math.round(tokens.promptTokens)),
         completion_tokens: Math.max(0, Math.round(tokens.completionTokens)),
         total_tokens: Math.max(0, Math.round(tokens.totalTokens)),
+        // Audio is billed by the minute: the seconds the API returned, which the database prices (prepare_ai_usage)
+        ...(durationSeconds !== undefined ? { duration_seconds: Math.max(0, Math.round(durationSeconds * 100) / 100) } : {}),
       })
       .select('estimated_cost_usd')
       .single<{ estimated_cost_usd: number | null }>()

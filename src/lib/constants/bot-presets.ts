@@ -3,10 +3,10 @@ import type { BotSettingsInput } from '@/lib/types/bot-settings'
 export const BOT_PRESET_NAMES = ['clinic', 'restaurant', 'ecommerce', 'customerService'] as const
 export type BotPresetName = (typeof BOT_PRESET_NAMES)[number]
 
-/** Values a preset fills in; language, business hours, the booking shape, the name rule, appointment confirmation and the service-down message are left as they are. */
+/** Values a preset fills in; language, business hours, the booking shape, the name rule, appointment confirmation, the service-down message and the voice and image switches are left as they are. */
 export type BotPreset = Omit<
   BotSettingsInput,
-  'language' | 'business_hours' | 'auto_confirm_appointments' | 'service_unavailable_message' | 'booking_mode' | 'name_strictness'
+  'language' | 'business_hours' | 'auto_confirm_appointments' | 'service_unavailable_message' | 'booking_mode' | 'name_strictness' | 'understand_voice' | 'understand_images'
 >
 
 export const BOT_PRESETS: Record<BotPresetName, BotPreset> = {

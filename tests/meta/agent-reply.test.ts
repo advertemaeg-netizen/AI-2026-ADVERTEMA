@@ -378,6 +378,8 @@ describe('the prompt says where the conversation is', () => {
     business_hours: null,
     booking_mode: 'appointment',
     name_strictness: 'single',
+    understand_voice: false,
+    understand_images: false,
   }
 
   it('names the widget and its welcome message on the website only', () => {

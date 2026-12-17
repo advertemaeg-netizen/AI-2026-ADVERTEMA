@@ -52,6 +52,8 @@ const SETTINGS: BotSettingsInput = {
   business_hours: null,
   booking_mode: 'appointment',
   name_strictness: 'two_parts',
+  understand_voice: false,
+  understand_images: false,
 }
 const CLIENT = { name: 'Clinic', industry: null, description: null }
 

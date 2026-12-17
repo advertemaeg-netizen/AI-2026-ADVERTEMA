@@ -40,3 +40,32 @@ export const WHATSAPP_PLACEHOLDER_AR = {
 
 /** The one reply to a message that is not text, in the bot's voice: once per run, never while a person has the conversation */
 export const WHATSAPP_UNSUPPORTED_AR = "معلش، أنا بقرا الرسايل المكتوبة بس دلوقتي. ابعتلي اللي محتاجه مكتوب وهساعدك."
+
+/**
+ * Voice notes and images (17 December 2026), copied by script from the copy
+ * owner's text, never retyped; checked for key and placeholder parity and
+ * invisible characters. In the bot's voice. Each is sent once per message
+ * that failed, never deduplicated: a customer who resends and fails again
+ * is answered again, not met with silence.
+ */
+
+/** The voice note or image could not be fetched or sent on: send it again, or type */
+export const MEDIA_FETCH_FAILED_AR = "معلش، الرسالة الصوتية أو الصورة مفتحتش عندنا. ممكن حضرتك تبعتها تاني أو تكتب لنا رسالتك؟"
+
+/** The voice note could not be understood (nothing recoverable in it): record it again, or type */
+export const TRANSCRIPTION_FAILED_AR = "الصوت مش واضح، ياريت حضرتك تسجّل مرة تانية أو تكتب لنا رسالتك."
+
+/** The voice note is over three minutes: a shorter one, or type */
+export const AUDIO_TOO_LONG_AR = "الرسالة الصوتية طويلة (أكتر من ٣ دقايق). ممكن حضرتك تبعت رسالة أقصر أو تكتب لنا؟"
+
+/** The image is too large: a smaller one */
+export const IMAGE_TOO_LARGE_AR = "حجم الصورة كبير. ممكن حضرتك تبعتها بحجم أصغر؟"
+
+/** The image could not be opened: send it again */
+export const IMAGE_UNREADABLE_AR = "معلش، الصورة مفتحتش عندنا. ممكن حضرتك تبعتها تاني؟"
+
+/** A medical image arrived: received, no medical opinion from an image, a booking or a team member follows up */
+export const MEDICAL_IMAGE_ACK_AR = "وصلتنا الصورة، شكرًا لحضرتك. مش هنقدر ندي رأي طبي من صورة، والدكتور بيقيّم الحالة في الكشف. نحجز لحضرتك ميعاد، ولا حد من الفريق يتابع مع حضرتك؟"
+
+/** A view-once image does not open: send it the ordinary way */
+export const EPHEMERAL_MEDIA_AR = "الصور اللي بتتشاف مرة واحدة مش بتفتح عندنا. ممكن حضرتك تبعتها بالطريقة العادية؟"

@@ -7,9 +7,13 @@ export type ConversationStatus = (typeof CONVERSATION_STATUSES)[number]
  * Why a conversation waits for a person (conversations.needs_human_reason).
  * Each one asks something different of the client:
  * service_down — the AI call failed, ours to fix; limit_reached — upgrade the
- * plan; inactive — pay; no_answer — the knowledge base lacks the answer.
+ * plan; inactive — pay; no_answer — the knowledge base lacks the answer;
+ * media_failed — a voice note or image could not be read (it is not stored
+ * here: look at it in the channel's own app); medical_image — an image the
+ * assistant does not interpret. Like the others only a mark: the bot keeps
+ * answering typed messages.
  */
-export const NEEDS_HUMAN_REASONS = ['service_down', 'limit_reached', 'inactive', 'no_answer', 'send_failed'] as const
+export const NEEDS_HUMAN_REASONS = ['service_down', 'limit_reached', 'inactive', 'no_answer', 'send_failed', 'media_failed', 'medical_image'] as const
 export type NeedsHumanReason = (typeof NEEDS_HUMAN_REASONS)[number]
 /** The reason shown for a marked conversation whose needs_human_reason is null */
 export const DEFAULT_NEEDS_HUMAN_REASON: NeedsHumanReason = 'service_down'
@@ -88,6 +92,8 @@ export type Message = {
   send?: MessageSend | null
   /** metadata.delivery: a bot reply the person never received (its failure kind) */
   delivery?: { failed?: string } | null
+  /** metadata.transcript: the words are the automatic transcript of a voice note (the audio is not kept), and may be wrong */
+  transcript?: boolean | null
 }
 
 /**

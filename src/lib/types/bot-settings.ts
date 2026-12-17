@@ -66,6 +66,9 @@ export const botSettingsSchema = z.object({
   business_hours: businessHoursSchema.nullable(),
   booking_mode: z.enum(BOOKING_MODES).nullable(),
   name_strictness: z.enum(NAME_STRICTNESS),
+  // Off until a client switches them on: off is today's behaviour exactly (a voice note or an image is stored as a placeholder and answered "text only")
+  understand_voice: z.boolean(),
+  understand_images: z.boolean(),
 })
 
 export type BotSettingsInput = z.infer<typeof botSettingsSchema>

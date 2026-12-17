@@ -385,6 +385,8 @@ describe('reply length on Instagram', () => {
     business_hours: null,
     booking_mode: 'appointment',
     name_strictness: 'single',
+    understand_voice: false,
+    understand_images: false,
   }
   const client = { name: 'Clinic', industry: null, description: null }
 

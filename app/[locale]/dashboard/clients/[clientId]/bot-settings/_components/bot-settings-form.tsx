@@ -282,6 +282,32 @@ export function BotSettingsForm({
               />
               <Controller
                 control={control}
+                name="understand_voice"
+                render={({ field }) => (
+                  <Field orientation="horizontal">
+                    <FieldContent>
+                      <FieldLabel htmlFor="understand_voice">{t('fields.understandVoice')}</FieldLabel>
+                      <FieldDescription>{t('hints.understandVoice')}</FieldDescription>
+                    </FieldContent>
+                    <Switch id="understand_voice" checked={field.value} onCheckedChange={field.onChange} disabled={field.disabled} />
+                  </Field>
+                )}
+              />
+              <Controller
+                control={control}
+                name="understand_images"
+                render={({ field }) => (
+                  <Field orientation="horizontal">
+                    <FieldContent>
+                      <FieldLabel htmlFor="understand_images">{t('fields.understandImages')}</FieldLabel>
+                      <FieldDescription>{t('hints.understandImages')}</FieldDescription>
+                    </FieldContent>
+                    <Switch id="understand_images" checked={field.value} onCheckedChange={field.onChange} disabled={field.disabled} />
+                  </Field>
+                )}
+              />
+              <Controller
+                control={control}
                 name="language"
                 render={({ field }) => (
                   <Field>

@@ -35,3 +35,31 @@ export const APPOINTMENT_NAME_NOT_YET_AR = "اسم الزائر غير مسجّ�
 export const PARTIAL_NAME_AR = "ذكر الزائر اسمًا غير كامل: لا تسأل عنه مرة أخرى مهما أجاب، فالنظام يأخذه كما هو."
 
 export const PHONE_GIVEN_UP_AR = "أرسل الزائر أرقامًا ليست أرقام هاتف، وسيتولّى الفريق أخذ رقمه: لا تطلب رقم الهاتف مرة أخرى أبدًا."
+
+/**
+ * Instructions about what the visitor sent besides typed words (17 December
+ * 2026), copied by script from the copy owner's text. Added to the model's
+ * prompt, never shown to a visitor.
+ *
+ * VOICE_TRANSCRIPT_AR, in English: this message is the automatic transcript
+ * of a voice note and may contain wrong words. Understand the meaning from
+ * context and answer it directly; do not ask the customer to repeat because
+ * a word looks wrong. Never guess or silently correct a phone number, a
+ * date, a day or a name: say the value back inside your normal reply, as a
+ * receptionist confirms it ("we will call you on 010..., correct?"), before
+ * it is used. If the text has no recoverable meaning at all, politely ask
+ * the customer to record the message again.
+ *
+ * ATTACHMENT_NOT_SEEN_AR: the customer sent an attachment you cannot see
+ * along with their message. Answer what they wrote, say plainly that you
+ * cannot view the attachment, and never comment on what it might show.
+ *
+ * IMAGE_RULE_AR: never diagnose and never advise treatment from a medical
+ * image (x-ray, teeth, skin, a lab result). Confirm it arrived and offer a
+ * booking or follow-up with a team member.
+ */
+export const VOICE_TRANSCRIPT_AR = "هذه الرسالة نص مفرَّغ آليًا من رسالة صوتية، وقد تحتوي على كلمات خاطئة. افهم المقصود من السياق ورُد عليه مباشرة، ولا تطلب من العميل الإعادة لمجرد أن كلمة تبدو غير صحيحة. لا تخمّن ولا تصحّح من نفسك رقم هاتف أو تاريخًا أو يومًا أو اسمًا: أعِد ذكر القيمة داخل ردّك العادي كما يؤكدها موظف الاستقبال (مثل: «هنكلم حضرتك على 010…، صح؟») قبل استخدامها. وإذا لم يكن في النص أي معنى يمكن فهمه، اطلب من العميل بلطف أن يسجّل الرسالة مرة أخرى."
+
+export const ATTACHMENT_NOT_SEEN_AR = "أرسل العميل مع رسالته مرفقًا لا يمكنك رؤيته. رُد على كلامه المكتوب، وقل بوضوح إنك لا تستطيع الاطلاع على المرفق، ولا تعلّق أبدًا على ما قد يظهر فيه."
+
+export const IMAGE_RULE_AR = "لا تشخّص ولا تنصح بعلاج أبدًا اعتمادًا على صورة طبية (أشعة، أسنان، جلد، نتيجة تحليل). أكّد استلام الصورة واعرض الحجز أو المتابعة مع أحد أفراد الفريق."
