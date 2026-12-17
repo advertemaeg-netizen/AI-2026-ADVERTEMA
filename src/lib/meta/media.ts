@@ -112,7 +112,7 @@ export function mediaUrl(raw: string): URL | null {
   return url
 }
 
-const isMetaHost = (host: string) => host === 'graph.facebook.com' || META_HOSTS.some((suffix) => host.endsWith(suffix))
+export const isMetaHost = (host: string) => host === 'graph.facebook.com' || META_HOSTS.some((suffix) => host.endsWith(suffix))
 
 type Fetched = { ok: true; bytes: Buffer; contentType: string | null } | { ok: false; reason: MediaFailure; status?: number }
 
