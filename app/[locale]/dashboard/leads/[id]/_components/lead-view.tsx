@@ -127,6 +127,8 @@ export function LeadView({
   }
 
   const ai = lead.ai_extracted_data
+  // Stored E.164 by the assistant (saveContact); anything else in the field is ignored
+  const otherPhones = (Array.isArray(ai?.other_phones) ? ai.other_phones : []).filter((phone): phone is string => typeof phone === 'string' && phone !== lead.phone)
   const channel = lead.conversation?.channel
 
   // The conversation's other leads, numbered among all of them (oldest first)
@@ -294,6 +296,13 @@ export function LeadView({
                       placeholder={field === 'phone' ? t('phonePlaceholder') : undefined}
                       onChange={(e) => setDetails((prev) => ({ ...prev, [field]: e.target.value }))}
                     />
+                    {/* Other valid numbers the visitor wrote in the same message: read-only, the first is the phone above */}
+                    {field === 'phone' && otherPhones.length > 0 && (
+                      <p className="text-xs text-muted-foreground">
+                        {t('otherPhones')}:{' '}
+                        <span dir="ltr">{otherPhones.map(displayPhone).join(' · ')}</span>
+                      </p>
+                    )}
                   </div>
                 ))}
                 <div className="sm:col-span-2 flex justify-end">

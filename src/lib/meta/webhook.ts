@@ -551,6 +551,90 @@ function messagingEvents(payload: unknown, object: 'page' | 'instagram'): Inboun
   return out
 }
 
+/**
+ * WHAT THE PARSER ABOVE LEAVES OUT, BY REASON (19 December 2026), for the
+ * log only: a Messenger or Instagram event that is never claimed, stored or
+ * answered used to show only as a gap between the delivery's shape and its
+ * outcomes, and a standby entry did not show at all. One reason per event,
+ * never an id and never text:
+ *
+ *   standby         the entry came on the standby channel: another app owns the thread
+ *   handover        a thread-control event (pass, take, request, app roles)
+ *   postback        a button press (we send no buttons)
+ *   referral        a referral on its own, with no message (an ad or a link opened the thread)
+ *   read            a read receipt
+ *   delivery        a delivery receipt
+ *   edit            the person edited a message
+ *   optin           an opt-in
+ *   unsend          the person deleted a message (is_deleted)
+ *   self_sender     a message whose sender is the business itself, without the echo flag
+ *   echo_no_recipient  an echo with no recipient, or addressed to the business itself
+ *   no_message_id   a message or reaction without Meta's id
+ *   no_sender       a message or reaction without a sender
+ *   other           anything else
+ *
+ * The conditions are the parser's own, in the same order: an event is listed
+ * here exactly when messagingEvents returns nothing for it.
+ */
+export type MessagingDropReason =
+  | 'standby'
+  | 'handover'
+  | 'postback'
+  | 'referral'
+  | 'read'
+  | 'delivery'
+  | 'edit'
+  | 'optin'
+  | 'unsend'
+  | 'self_sender'
+  | 'echo_no_recipient'
+  | 'no_message_id'
+  | 'no_sender'
+  | 'other'
+
+const HANDOVER_KEYS = ['pass_thread_control', 'take_thread_control', 'request_thread_control', 'app_roles']
+
+export function droppedMessagingEvents(payload: unknown): MessagingDropReason[] {
+  const body = isObject(payload) ? payload : {}
+  const object = text(body.object)
+  if (object !== 'page' && object !== 'instagram') return []
+  const out: MessagingDropReason[] = []
+  for (const entry of list(body.entry)) {
+    for (let i = 0; i < list(entry.standby).length; i += 1) out.push('standby')
+    const pageId = text(entry.id)
+    if (!pageId) continue
+    for (const event of list(entry.messaging)) {
+      const sender = isObject(event.sender) ? idOf(event.sender.id) : undefined
+      const recipient = isObject(event.recipient) ? idOf(event.recipient.id) : undefined
+      if (isObject(event.message)) {
+        const message = event.message
+        if (message.is_deleted === true) out.push('unsend')
+        else if (!text(message.mid)) out.push('no_message_id')
+        else if (message.is_echo === true) {
+          if (!recipient || recipient === pageId) out.push('echo_no_recipient')
+        } else if (!sender) out.push('no_sender')
+        else if (sender === pageId) out.push('self_sender')
+        continue
+      }
+      if (isObject(event.reaction)) {
+        if (!text(event.reaction.mid)) out.push('no_message_id')
+        else if (!sender) out.push('no_sender')
+        else if (sender === pageId) out.push('self_sender')
+        continue
+      }
+      if (HANDOVER_KEYS.some((key) => key in event)) out.push('handover')
+      else if ('postback' in event) out.push('postback')
+      else if ('referral' in event) out.push('referral')
+      else if ('read' in event) out.push('read')
+      else if ('delivery' in event) out.push('delivery')
+      else if ('message_edit' in event) out.push('edit')
+      else if ('optin' in event) out.push('optin')
+      else out.push('other')
+    }
+  }
+  return out
+}
+
 const idOf = (value: unknown) => (typeof value === 'string' ? value : typeof value === 'number' ? String(value) : undefined)
 
 /** The first attachment's payload.url, for an audio or an image only (a sticker is an image carrying a sticker_id, and is not read) */

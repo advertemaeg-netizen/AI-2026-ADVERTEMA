@@ -106,6 +106,16 @@ export function isLive(channel: InboundChannel) {
 /** What went out: a send's result, nothing (no text to send, or the notice had been told), or the notice already said */
 type Sent = SendResult['kind'] | 'none' | 'already_told'
 
+/**
+ * How far a handler got with one message, for the caller's catch: `touched` is
+ * set just before the first write to the conversation's messages (and so
+ * before anything is sent). A handler that threw with it still false stored
+ * nothing and sent nothing for that message id, and its claim can be released
+ * (app/api/webhook/meta/route.ts); once true, the claim stays, so a redelivery
+ * can never produce a second reply.
+ */
+export type HandlerProgress = { touched: boolean }
+
 export type InboundDisposition =
   | { kind: 'inactive' }
   /** A reaction: stored so an agent sees it, never answered */
@@ -162,13 +172,15 @@ export function handleInboundWhatsAppMessage({
   supabase,
   channel,
   message,
+  progress,
 }: {
   /** The service-role client: the webhook runs as nobody */
   supabase: SupabaseClient
   channel: InboundChannel
   message: InboundWhatsAppMessage
+  progress?: HandlerProgress
 }): Promise<InboundDisposition> {
-  return handleInbound(supabase, channel, WHATSAPP, {
+  return handleInbound(supabase, channel, WHATSAPP, progress, {
     messageId: message.messageId,
     from: message.from,
     type: message.type,
@@ -206,10 +218,12 @@ export async function handleInboundInstagramEvent({
   supabase,
   channel,
   event,
+  progress,
 }: {
   supabase: SupabaseClient
   channel: InboundChannel
   event: InboundMessengerEvent
+  progress?: HandlerProgress
 }): Promise<InboundDisposition> {
   if (!isLive(channel)) return { kind: 'inactive' }
   if (event.kind === 'echo') {
@@ -217,7 +231,7 @@ export async function handleInboundInstagramEvent({
     // id our send records is the echo's mid, checked on the review clinic's log
     // for the comment opener, 2026-11-08
     const profileName = await nameInstagramConversation(supabase, channel, event.to)
-    return handleEcho(supabase, channel, event, INSTAGRAM, profileName ?? undefined)
+    return handleEcho(supabase, channel, event, INSTAGRAM, progress, profileName ?? undefined)
   }
   if (event.kind === 'message' && event.type === 'story_mention') {
     console.info(`[${SOURCE}] instagram story mention left`, { channelId: channel.id, messageId: event.messageId, hasText: Boolean(event.text?.trim()) })
@@ -225,9 +239,9 @@ export async function handleInboundInstagramEvent({
   }
   const profileName = await nameInstagramConversation(supabase, channel, event.from)
   if (event.kind === 'reaction') {
-    return handleInbound(supabase, channel, INSTAGRAM, { messageId: event.claimId, from: event.from, type: 'reaction', reaction: event.reaction, knownContact: null, ...(profileName ? { profileName } : {}) })
+    return handleInbound(supabase, channel, INSTAGRAM, progress, { messageId: event.claimId, from: event.from, type: 'reaction', reaction: event.reaction, knownContact: null, ...(profileName ? { profileName } : {}) })
   }
-  return handleInbound(supabase, channel, INSTAGRAM, {
+  return handleInbound(supabase, channel, INSTAGRAM, progress, {
     messageId: event.messageId,
     from: event.from,
     type: event.type,
@@ -270,18 +284,20 @@ export function handleInboundMessengerEvent({
   supabase,
   channel,
   event,
+  progress,
 }: {
   supabase: SupabaseClient
   channel: InboundChannel
   event: InboundMessengerEvent
+  progress?: HandlerProgress
 }): Promise<InboundDisposition> {
   switch (event.kind) {
     case 'echo':
-      return handleEcho(supabase, channel, event, MESSENGER)
+      return handleEcho(supabase, channel, event, MESSENGER, progress)
     case 'reaction':
-      return handleInbound(supabase, channel, MESSENGER, { messageId: event.claimId, from: event.from, type: 'reaction', reaction: event.reaction, knownContact: null })
+      return handleInbound(supabase, channel, MESSENGER, progress, { messageId: event.claimId, from: event.from, type: 'reaction', reaction: event.reaction, knownContact: null })
     case 'message':
-      return handleInbound(supabase, channel, MESSENGER, {
+      return handleInbound(supabase, channel, MESSENGER, progress, {
         messageId: event.messageId,
         from: event.from,
         type: event.type,
@@ -292,11 +308,13 @@ export function handleInboundMessengerEvent({
   }
 }
 
-async function handleInbound(supabase: SupabaseClient, channel: InboundChannel, transport: Transport, message: Inbound): Promise<InboundDisposition> {
+async function handleInbound(supabase: SupabaseClient, channel: InboundChannel, transport: Transport, progress: HandlerProgress | undefined, message: Inbound): Promise<InboundDisposition> {
   if (!isLive(channel)) return { kind: 'inactive' }
 
   const { conversationId, autoReply } = await conversationFor(supabase, channel, message.from, message.profileName)
   const typeKey = `${transport.name}_type`
+  // From here the message is written, then answered: a failure past this line keeps its claim (HandlerProgress)
+  if (progress) progress.touched = true
 
   if (message.type === 'reaction') {
     // A thumbs-up is how many people say yes, so it is stored where an agent
@@ -701,6 +719,7 @@ async function handleEcho(
   channel: InboundChannel,
   echo: Extract<InboundMessengerEvent, { kind: 'echo' }>,
   transport: Transport,
+  progress?: HandlerProgress,
   profileName?: string
 ): Promise<InboundDisposition> {
   if (!isLive(channel)) return { kind: 'inactive' }
@@ -722,6 +741,8 @@ async function handleEcho(
     return { kind: 'echo_ours', conversationId }
   }
 
+  // Nothing was written up to here: only reads. What follows writes (HandlerProgress)
+  if (progress) progress.touched = true
   const echoed = echo.text?.trim()
   const inFlight = echoed
     ? rows.find((row) => {

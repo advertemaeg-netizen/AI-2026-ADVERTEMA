@@ -1014,6 +1014,7 @@
       "unknown": "Something went wrong. Please try again.",
       "impersonating": "Changes aren’t allowed while viewing a customer’s account"
     },
+    "otherPhones": "Other numbers",
     "phonePlaceholder": "No number yet — e.g. 010 1234 5678",
     "visits": {
       "returning": "Returning customer — visit #{number}",

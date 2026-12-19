@@ -54,6 +54,27 @@ export async function completeMessages(supabase: SupabaseClient, ids: Iterable<s
 }
 
 /**
+ * A CLAIM GIVEN BACK (19 December 2026). The handler for this message threw
+ * before anything was stored or sent for it (a database error while finding
+ * the conversation, say). Kept, the claim would turn Meta's redelivery of the
+ * same id into a duplicate and the message would be lost for good; released,
+ * a redelivery is handled as new. Only an open row is deleted (completed_at
+ * null): one already closed was dealt with. Never called once the handler
+ * has written or sent anything: that claim stays, so nobody is answered
+ * twice. Throws on a database error; the row then stays, as before.
+ *
+ * Note what this does not do: the webhook answers 200 before it processes, so
+ * Meta has no reason to send the message again. Releasing makes a redelivery
+ * useful if one comes; it does not cause one.
+ */
+export async function releaseMessages(supabase: SupabaseClient, ids: Iterable<string>): Promise<void> {
+  const list = [...ids]
+  if (list.length === 0) return
+  const { error } = await supabase.from('processed_meta_messages').delete().in('message_id', list).is('completed_at', null)
+  if (error) throw error
+}
+
+/**
  * Messages claimed and never completed, received more than `minutes` ago:
  * the ones the server swallowed. Visibility only: nothing acts on the count.
  */

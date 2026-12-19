@@ -1,14 +1,15 @@
 import { after, type NextRequest } from 'next/server'
 import { createAdminClient } from '@/lib/supabase/admin'
 import { handleFacebookComment, handleInstagramComment, type CommentDisposition } from '@/lib/meta/comments'
-import { handleInboundInstagramEvent, handleInboundMessengerEvent, handleInboundWhatsAppMessage, isLive, type InboundChannel } from '@/lib/meta/inbound'
+import { handleInboundInstagramEvent, handleInboundMessengerEvent, handleInboundWhatsAppMessage, isLive, type HandlerProgress, type InboundChannel } from '@/lib/meta/inbound'
 import { applyWhatsAppStatus, type StatusDisposition } from '@/lib/meta/delivery'
 import { pauseRemovedWaba } from '@/lib/meta/whatsapp-removal'
-import { claimMessages, completeMessages, type MessageClaim } from '@/lib/meta/processed'
+import { claimMessages, completeMessages, releaseMessages, type MessageClaim } from '@/lib/meta/processed'
 import { probeMediaDelivery } from '@/lib/meta/media-probe'
 import {
   CHANNEL_TYPE,
   deliveryShape,
+  droppedMessagingEvents,
   inboundFacebookComments,
   inboundInstagramComments,
   inboundInstagramEvents,
@@ -84,7 +85,8 @@ export async function POST(request: NextRequest) {
 }
 
 /** What became of each inbound message id in a delivery */
-type Disposition = 'new' | 'duplicate' | 'unmapped' | 'unclaimed' | 'inactive' | 'reaction' | 'not_text' | 'answered' | 'echo_ours' | 'echo_agent' | 'story_mention' | 'failed'
+/** 'failed': the handler threw after it had written or sent something, and the claim stays. 'released': it threw before, and the claim was given back */
+type Disposition = 'new' | 'duplicate' | 'unmapped' | 'unclaimed' | 'inactive' | 'reaction' | 'not_text' | 'answered' | 'echo_ours' | 'echo_agent' | 'story_mention' | 'failed' | 'released'
 
 async function processDelivery(raw: Buffer) {
   try {
@@ -114,6 +116,9 @@ async function processDelivery(raw: Buffer) {
     // which include the account's echoes and the reactions: all are acted
     // on, so all are claimed
     const messaging = shape.channel === 'messenger' ? inboundMessengerEvents(payload) : shape.channel === 'instagram' ? inboundInstagramEvents(payload) : []
+    // What the parser left out, one line each: the reason and the channel type, nothing else
+    // (droppedMessagingEvents). Counted from the log, next to the delivery line's outcomes
+    for (const reason of droppedMessagingEvents(payload)) console.info('[webhook/meta] drop', JSON.stringify({ reason, channel: shape.channel }))
     for (const event of messaging) {
       const mapped = clients[event.pageId]
       if (typeof mapped !== 'object') {
@@ -165,12 +170,13 @@ async function processDelivery(raw: Buffer) {
       if (!fresh.has(message.messageId)) continue
       const mapped = clients[message.businessId]
       if (typeof mapped !== 'object') continue
+      const progress: HandlerProgress = { touched: false }
       try {
-        const result = await handleInboundWhatsAppMessage({ supabase, channel: mapped.channel, message })
+        const result = await handleInboundWhatsAppMessage({ supabase, channel: mapped.channel, message, progress })
         messages[message.messageId] = result.kind
       } catch (error) {
-        messages[message.messageId] = 'failed'
         console.error('[webhook/meta] answering a message failed', { channelId: mapped.channelId, messageId: message.messageId, error: errorForLog(error) })
+        messages[message.messageId] = await afterFailure(supabase, fresh, message.messageId, progress, mapped.channelId)
       }
     }
 
@@ -215,12 +221,13 @@ async function processDelivery(raw: Buffer) {
       if (!fresh.has(event.claimId)) continue
       const mapped = clients[event.pageId]
       if (typeof mapped !== 'object') continue
+      const progress: HandlerProgress = { touched: false }
       try {
-        const result = await handle({ supabase, channel: mapped.channel, event })
+        const result = await handle({ supabase, channel: mapped.channel, event, progress })
         messages[event.claimId] = result.kind
       } catch (error) {
-        messages[event.claimId] = 'failed'
         console.error(`[webhook/meta] handling a ${shape.channel} event failed`, { channelId: mapped.channelId, messageId: event.claimId, error: errorForLog(error) })
+        messages[event.claimId] = await afterFailure(supabase, fresh, event.claimId, progress, mapped.channelId)
       }
     }
 
@@ -260,6 +267,26 @@ async function processDelivery(raw: Buffer) {
     }
   } catch (error) {
     console.error('[webhook/meta] processing the delivery failed', errorForLog(error))
+  }
+}
+
+/**
+ * A HANDLER THREW. If it had written or sent nothing for this message id
+ * (HandlerProgress), its claim is given back, so a redelivery of the same id
+ * is handled as new instead of dropped as a duplicate, and the id leaves
+ * `fresh` so nothing closes a row that is gone. Otherwise the claim stays:
+ * something reached the conversation or the customer, and a second run could
+ * answer twice. A release that itself fails leaves the claim, as before.
+ */
+async function afterFailure(supabase: ReturnType<typeof createAdminClient>, fresh: Set<string>, messageId: string, progress: HandlerProgress, channelId: string): Promise<'failed' | 'released'> {
+  if (progress.touched) return 'failed'
+  try {
+    await releaseMessages(supabase, [messageId])
+    fresh.delete(messageId)
+    return 'released'
+  } catch (error) {
+    console.error('[webhook/meta] releasing a failed message’s claim failed; it stays claimed', { channelId, messageId, error: errorForLog(error) })
+    return 'failed'
   }
 }
 
