@@ -209,6 +209,45 @@ export async function generateJson({
   return JSON.parse(completion.text)
 }
 
+const IMAGE_READ_TIMEOUT_MS = 30_000
+
+/** Whether the provider that writes replies can read an image at all */
+export function canReadImages() {
+  return typeof chatProvider().readImage === 'function'
+}
+
+/**
+ * ONE IMAGE, READ INTO JSON by the model that writes replies (the provider
+ * production answers with: AI_PROVIDER). ONE ATTEMPT, 30 seconds, no retry of
+ * any kind: the caller falls back to what a customer was told before images
+ * were read. The tokens are recorded whatever the answer says (operation
+ * image_read, in `usage`). `detail`: how closely the provider looks, which is
+ * what an image costs (OPENAI_IMAGE_DETAIL, src/lib/ai/image-read.ts).
+ * Nothing of the image is logged or kept. Throws when the provider reads no
+ * images, on any provider error, and on an answer that is not JSON.
+ */
+export async function readImageJson({
+  systemPrompt,
+  image,
+  detail,
+  responseSchema,
+  usage,
+}: {
+  systemPrompt: string
+  image: { bytes: Buffer; mimeType: string }
+  detail: 'low' | 'high'
+  responseSchema: JsonSchema
+  usage?: AiUsageContext
+}): Promise<{ json: unknown; tokens: Awaited<ReturnType<AiProvider['analyze']>>['tokens']; model: string }> {
+  const provider = chatProvider()
+  if (!provider.readImage) throw new Error(`${provider.name} reads no images`)
+  const model = provider.replyModel()
+  const completion = await provider.readImage({ model, systemPrompt, image, detail, schema: responseSchema, timeoutMs: IMAGE_READ_TIMEOUT_MS })
+  void recordAiUsage(usage, model, completion.tokens)
+  if (!completion.text) throw new Error(`${provider.name} returned an empty image reading`)
+  return { json: JSON.parse(completion.text), tokens: completion.tokens, model }
+}
+
 /** The model that embeds the knowledge base and the questions asked of it */
 export function embeddingModel() {
   return embeddingProvider().embeddingModel()

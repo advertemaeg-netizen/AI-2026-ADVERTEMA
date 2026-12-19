@@ -58,17 +58,26 @@ export const TRANSCRIPTION_FAILED_AR = "الصوت مش واضح، ياريت ح
 /** The voice note is over three minutes: a shorter one, or type */
 export const AUDIO_TOO_LONG_AR = "الرسالة الصوتية طويلة (أكتر من ٣ دقايق). ممكن حضرتك تبعت رسالة أقصر أو تكتب لنا؟"
 
+/*
+ * THE FOUR IMAGE REPLIES BELOW ARE THE COPY OWNER'S OF 19 DECEMBER 2026 (R1 to
+ * R4 of the image brief), replacing the four written on the 17th: copied by
+ * script, never retyped. Their English, for an English conversation, is
+ * IMAGE_REPLIES_EN in src/lib/meta/attachment-fallback.ts. The acknowledgement
+ * of a medical image says only that the team reviews it: no word about what
+ * the image shows, and none about health.
+ */
+
 /** The image is too large: a smaller one */
-export const IMAGE_TOO_LARGE_AR = "حجم الصورة كبير. ممكن حضرتك تبعتها بحجم أصغر؟"
+export const IMAGE_TOO_LARGE_AR = "الصورة حجمها كبير ومفتحتش معايا يا فندم. ممكن حضرتك تبعتها بحجم أصغر أو تكتبلي المطلوب؟"
 
 /** The image could not be opened: send it again */
-export const IMAGE_UNREADABLE_AR = "معلش، الصورة مفتحتش عندنا. ممكن حضرتك تبعتها تاني؟"
+export const IMAGE_UNREADABLE_AR = "الصورة مش واضحة عندي يا فندم. ممكن حضرتك تبعتها تاني أو تكتبلي المطلوب؟"
 
-/** A medical image arrived: received, no medical opinion from an image, a booking or a team member follows up */
-export const MEDICAL_IMAGE_ACK_AR = "وصلتنا الصورة، شكرًا لحضرتك. مش هنقدر ندي رأي طبي من صورة، والدكتور بيقيّم الحالة في الكشف. نحجز لحضرتك ميعاد، ولا حد من الفريق يتابع مع حضرتك؟"
+/** An image the assistant does not comment on arrived: received, and the team is the one who reviews it and replies */
+export const MEDICAL_IMAGE_ACK_AR = "وصلتني الصورة يا فندم. الحالات دي الفريق هو اللي بيراجعها، وهيرد على حضرتك."
 
 /** A view-once image does not open: send it the ordinary way */
-export const EPHEMERAL_MEDIA_AR = "الصور اللي بتتشاف مرة واحدة مش بتفتح عندنا. ممكن حضرتك تبعتها بالطريقة العادية؟"
+export const EPHEMERAL_MEDIA_AR = "الصورة دي بتتفتح مرة واحدة ومش بتوصلني يا فندم. ممكن حضرتك تبعتها صورة عادية؟"
 
 /**
  * What a customer who sends something the assistant cannot read is told (19

@@ -5,7 +5,6 @@ import { handleInboundInstagramEvent, handleInboundMessengerEvent, handleInbound
 import { applyWhatsAppStatus, type StatusDisposition } from '@/lib/meta/delivery'
 import { pauseRemovedWaba } from '@/lib/meta/whatsapp-removal'
 import { claimMessages, completeMessages, releaseMessages, type MessageClaim } from '@/lib/meta/processed'
-import { probeMediaDelivery } from '@/lib/meta/media-probe'
 import {
   CHANNEL_TYPE,
   deliveryShape,
@@ -147,19 +146,6 @@ async function processDelivery(raw: Buffer) {
     } catch (error) {
       console.error('[webhook/meta] claiming the delivery failed; nothing acted on', errorForLog(error))
     }
-
-    // THE LIVE CHECK OF MEDIA DELIVERY (src/lib/meta/media-probe.ts): temporary, off unless
-    // META_MEDIA_PROBE_CHANNELS names the channel, shapes and statuses only. Not awaited: a
-    // delivery is handled exactly as without it, and it never throws
-    void probeMediaDelivery({
-      payload,
-      supabase,
-      fresh,
-      channelFor: (businessId) => {
-        const mapped = clients[businessId]
-        return typeof mapped === 'object' ? mapped.channelId : null
-      },
-    })
 
     // THE REPLY: each new WhatsApp message, in order: a text through the one
     // pipeline, anything else stored as what it is and answered once.

@@ -26,7 +26,8 @@ function embeddingModelOrThrow() {
 
 const NAME = 'OpenAI'
 
-type ChatMessage = { role: 'system' | 'user' | 'assistant'; content: string }
+type ContentPart = { type: 'text'; text: string } | { type: 'image_url'; image_url: { url: string; detail: 'low' | 'high' } }
+type ChatMessage = { role: 'system' | 'user' | 'assistant'; content: string | ContentPart[] }
 
 type ChatCompletionResponse = {
   choices?: { message?: { content?: string | null; refusal?: string | null } }[]
@@ -159,6 +160,26 @@ export const openaiProvider: AiProvider = {
 
   analyze({ model, systemPrompt, prompt, schema, temperature, timeoutMs }) {
     return complete(model, toMessages(systemPrompt, [{ role: 'user', content: prompt }]), temperature, { name: 'analysis', schema }, timeoutMs)
+  },
+
+  /**
+   * An image as a data URL in the user's turn (the images guide's
+   * `image_url` part, with its `detail`): the bytes travel in the request and
+   * are written nowhere. gpt-6-luna takes text and image input (its model
+   * page, read 2026-12-19). Temperature 0: a classification, not prose.
+   */
+  readImage({ model, systemPrompt, image, detail, schema, timeoutMs }) {
+    const url = `data:${image.mimeType};base64,${image.bytes.toString('base64')}`
+    return complete(
+      model,
+      [
+        { role: 'system', content: systemPrompt },
+        { role: 'user', content: [{ type: 'image_url', image_url: { url, detail } }] },
+      ],
+      0,
+      { name: 'image', schema },
+      timeoutMs
+    )
   },
 
   /**

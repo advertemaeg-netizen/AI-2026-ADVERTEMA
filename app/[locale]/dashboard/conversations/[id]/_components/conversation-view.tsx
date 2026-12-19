@@ -48,6 +48,7 @@ import {
   RETRYABLE_FAILURES,
   fitsChannel,
   isStuck,
+  messageImage,
   type ConversationDetail,
   type ConversationStatus,
   type Message,
@@ -82,7 +83,16 @@ function upsertMessage(list: Message[], message: Message) {
 
 /** A Realtime row: the send state, a bot reply's failure and whether it is a voice note's transcript, out of its metadata */
 function fromRow(row: Record<string, unknown>): Message {
-  const metadata = (row.metadata ?? null) as { send?: Message['send']; delivery?: Message['delivery']; transcript?: unknown } | null
+  const metadata = (row.metadata ?? null) as {
+    send?: Message['send']
+    delivery?: Message['delivery']
+    transcript?: unknown
+    whatsapp_type?: unknown
+    messenger_type?: unknown
+    instagram_type?: unknown
+    image?: { summary?: unknown } | null
+  } | null
+  const type = (value: unknown) => (typeof value === 'string' ? value : null)
   return {
     id: row.id as string,
     conversation_id: row.conversation_id as string,
@@ -93,6 +103,10 @@ function fromRow(row: Record<string, unknown>): Message {
     send: metadata?.send ?? null,
     delivery: metadata?.delivery ?? null,
     transcript: metadata?.transcript === true,
+    whatsapp_type: type(metadata?.whatsapp_type),
+    messenger_type: type(metadata?.messenger_type),
+    instagram_type: type(metadata?.instagram_type),
+    image_summary: type(metadata?.image?.summary),
   }
 }
 
@@ -741,6 +755,7 @@ function MessageBubble({
 
   // Visitor on the start side; our side (AI + human agents) on the end side
   const fromVisitor = message.role === 'user'
+  const image = messageImage(message)
 
   return (
     <div
@@ -771,6 +786,18 @@ function MessageBubble({
       >
         {message.content}
       </div>
+      {image && (
+        // The image is not kept: a short automatic description when it was read as text or a screenshot, and nothing otherwise
+        <span className="max-w-full text-xs text-muted-foreground">
+          {image.summary ? (
+            <>
+              {t('imageSummaryLabel')}: <span dir="auto">{image.summary}</span>
+            </>
+          ) : (
+            t('imageNotDescribed')
+          )}
+        </span>
+      )}
       {failure ? (
         // On the row, so it is still there tomorrow: never only a toast
         <div className="grid max-w-full justify-items-end gap-1 text-end text-xs text-destructive">

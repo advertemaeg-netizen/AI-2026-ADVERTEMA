@@ -1,4 +1,5 @@
 import { withoutSpacedDashes } from '@/lib/ai/dashes'
+import { IMAGE_DESCRIPTION_INSTRUCTION, IMAGE_DOCUMENT_INSTRUCTION } from '@/lib/ai/image-read'
 import { replyCarriesBusinessNumber } from '@/lib/ai/numbers-sent'
 import { validPhonesIn } from '@/lib/phone'
 import { after } from 'next/server'
@@ -119,7 +120,20 @@ function commentOrigin(origin: unknown): string | null {
   return typeof text === 'string' && text.trim() ? text.trim() : null
 }
 
-export type HistoryRow = { role: string; content: string; metadata: { contact?: unknown; booking?: unknown; draft?: unknown; origin?: unknown; transcript?: unknown } | null }
+export type HistoryRow = { role: string; content: string; metadata: { contact?: unknown; booking?: unknown; draft?: unknown; origin?: unknown; transcript?: unknown; image?: unknown } | null }
+
+/**
+ * An image the customer sent that was read and may be described to the model
+ * (metadata.image, written by src/lib/meta/inbound.ts; only a text or
+ * screenshot image ever carries a summary or text: src/lib/ai/image-read.ts).
+ */
+function imageDescription(row: HistoryRow): { summary: string; text: string } | null {
+  if (row.role !== 'user' || typeof row.metadata?.image !== 'object' || row.metadata.image === null) return null
+  const image = row.metadata.image as { summary?: unknown; text?: unknown }
+  const summary = typeof image.summary === 'string' ? image.summary : ''
+  const text = typeof image.text === 'string' ? image.text : ''
+  return summary || text ? { summary, text } : null
+}
 
 /** A visitor's row whose words are the automatic transcript of a voice note (src/lib/meta/inbound.ts writes metadata.transcript) */
 const isTranscript = (row: HistoryRow) => row.role === 'user' && row.metadata?.transcript === true
@@ -289,6 +303,7 @@ export async function replyToMessage({
   surface = 'website',
   fromVoice = false,
   attachmentNotSeen = false,
+  imageDocument = false,
 }: {
   /** Reads the client's settings, branches, limit and knowledge; rows go through `store` */
   supabase: SupabaseClient
@@ -337,6 +352,8 @@ export async function replyToMessage({
    * cannot view the attachment, and never comments on what it might show.
    */
   attachmentNotSeen?: boolean
+  /** The message is, or came with, an image of a document or a receipt: the model is told one arrived, and nothing of what it says */
+  imageDocument?: boolean
 }): Promise<ReplyOutcome> {
   const recent = await store.history(BOT_HISTORY_LIMIT, userMessage.id)
 
@@ -362,6 +379,16 @@ export async function replyToMessage({
   // What the visitor WROTE: a transcript is not writing, and no name is taken as given from one
   const visitorMessages = recent.filter((m) => m.role === 'user' && !isTranscript(m)).map((m) => m.content)
   const voiceInConversation = fromVoice || recent.some(isTranscript)
+  // WHAT THE MODEL READS, and only the model: an image's automatic description goes under its
+  // placeholder. `history` stays as written, because it is also what the lead analysis reads, and
+  // text read off a screenshot (an advert's phone number, a name) is not something the customer said
+  const modelHistory: ChatTurn[] = recent.map((m, index) => {
+    const described = imageDescription(m)
+    return described
+      ? { ...history[index], content: [m.content, described.summary ? `(image, automatic description: ${described.summary})` : '', described.text ? `(text read from the image: ${described.text})` : ''].filter(Boolean).join('\n') }
+      : history[index]
+  })
+  const imageInConversation = recent.some((m) => imageDescription(m) !== null)
   // The bot's own last message (not a person's): a statement is never sent twice in a row (5.4)
   const previousBotReply = recent.findLast((m) => m.role === 'assistant')?.content ?? null
 
@@ -538,7 +565,7 @@ export async function replyToMessage({
       clientId: channel.client_id,
       client: channel.clients!,
       settings,
-      history,
+      history: modelHistory,
       operation,
       conversationId,
       knownContact: previousContact,
@@ -546,7 +573,12 @@ export async function replyToMessage({
       branches,
       surface,
       startedFromComment,
-      extraInstructions: [...(voiceInConversation ? [VOICE_TRANSCRIPT_AR] : []), ...(attachmentNotSeen ? [ATTACHMENT_NOT_SEEN_AR] : [])],
+      extraInstructions: [
+        ...(voiceInConversation ? [VOICE_TRANSCRIPT_AR] : []),
+        ...(attachmentNotSeen ? [ATTACHMENT_NOT_SEEN_AR] : []),
+        ...(imageInConversation ? [IMAGE_DESCRIPTION_INSTRUCTION] : []),
+        ...(imageDocument ? [IMAGE_DOCUMENT_INSTRUCTION] : []),
+      ],
     })
     promptGiven = result.debug.systemPrompt
     raw = result.raw

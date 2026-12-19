@@ -15,6 +15,7 @@
     "reset:demo": "JITI_ALIAS=\"{\\\"@\\\":\\\"$PWD/src\\\",\\\"server-only\\\":\\\"$PWD/tests/harness/server-only.ts\\\"}\" jiti scripts/reset-demo.ts",
     "reset:review-clinic": "JITI_ALIAS=\"{\\\"@\\\":\\\"$PWD/src\\\",\\\"server-only\\\":\\\"$PWD/tests/harness/server-only.ts\\\"}\" jiti scripts/reset-review-clinic.ts",
     "reset:client": "JITI_ALIAS=\"{\\\"@\\\":\\\"$PWD/src\\\",\\\"server-only\\\":\\\"$PWD/tests/harness/server-only.ts\\\"}\" jiti scripts/reset-client.ts",
+    "image:measure": "JITI_ALIAS=\"{\\\"@\\\":\\\"$PWD/src\\\",\\\"server-only\\\":\\\"$PWD/tests/harness/server-only.ts\\\"}\" jiti scripts/measure-image-read.ts",
     "ig:health": "JITI_ALIAS=\"{\\\"@\\\":\\\"$PWD/src\\\",\\\"server-only\\\":\\\"$PWD/tests/harness/server-only.ts\\\"}\" jiti scripts/ig-channel-health.ts",
     "audit:leads": "JITI_ALIAS=\"{\\\"@\\\":\\\"$PWD/src\\\",\\\"server-only\\\":\\\"$PWD/tests/harness/server-only.ts\\\"}\" jiti scripts/audit-leads.ts",
     "eval": "JITI_ALIAS=\"{\\\"@\\\":\\\"$PWD/src\\\",\\\"server-only\\\":\\\"$PWD/tests/harness/server-only.ts\\\"}\" jiti scripts/eval.ts",

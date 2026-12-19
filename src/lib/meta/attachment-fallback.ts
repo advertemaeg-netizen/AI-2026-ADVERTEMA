@@ -1,4 +1,12 @@
-import { ATTACHMENT_IMAGE_AR, ATTACHMENT_OTHER_AR, ATTACHMENT_VOICE_OFF_AR } from '@/lib/meta/whatsapp-notices-ar'
+import {
+  ATTACHMENT_IMAGE_AR,
+  ATTACHMENT_OTHER_AR,
+  ATTACHMENT_VOICE_OFF_AR,
+  EPHEMERAL_MEDIA_AR,
+  IMAGE_TOO_LARGE_AR,
+  IMAGE_UNREADABLE_AR,
+  MEDICAL_IMAGE_ACK_AR,
+} from '@/lib/meta/whatsapp-notices-ar'
 
 /**
  * WHAT A CUSTOMER GETS FOR SOMETHING THE ASSISTANT CANNOT READ, in one place
@@ -39,3 +47,34 @@ export function fallbackText(kind: FallbackKind, language: 'ar' | 'en'): string 
 
 /** The longest gap between two fallbacks in one conversation */
 export const FALLBACK_WINDOW_MS = 10 * 60_000
+
+/**
+ * WHAT A CUSTOMER IS TOLD ABOUT AN IMAGE THAT WAS LOOKED AT (the client has
+ * switched image reading on: src/lib/meta/image.ts) and could not be answered
+ * from. With the switch off none of these is ever sent: the fallback above is.
+ *
+ *   too_large    over 5 MB
+ *   unreadable   not a file the assistant can open
+ *   medical      an image the assistant does not comment on: the team reviews it
+ *   view_once    a view-once image. NOT SENT YET: nothing in a delivery has
+ *                been seen to say an image is view-once, so nothing can decide
+ *                to send it. Kept with the others for when that is known.
+ */
+export type ImageReplyKind = 'too_large' | 'unreadable' | 'medical' | 'view_once'
+
+const IMAGE_REPLIES_AR: Record<ImageReplyKind, string> = {
+  too_large: IMAGE_TOO_LARGE_AR,
+  unreadable: IMAGE_UNREADABLE_AR,
+  medical: MEDICAL_IMAGE_ACK_AR,
+  view_once: EPHEMERAL_MEDIA_AR,
+}
+const IMAGE_REPLIES_EN: Record<ImageReplyKind, string> = {
+  too_large: "The image is too large and didn't open for me. Could you send a smaller one, or write what you need?",
+  unreadable: "The image isn't clear on my side. Could you send it again, or write what you need?",
+  medical: 'I got your image. Our team is the one who reviews these, and they will reply to you.',
+  view_once: "That image opens only once and doesn't reach me. Could you send it as a normal image?",
+}
+
+export function imageReplyText(kind: ImageReplyKind, language: 'ar' | 'en'): string {
+  return (language === 'ar' ? IMAGE_REPLIES_AR : IMAGE_REPLIES_EN)[kind]
+}

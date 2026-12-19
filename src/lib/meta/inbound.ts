@@ -5,7 +5,9 @@ import { loadBotSettings } from '@/lib/ai/bot'
 import { conversationStore, insertBotReply, replyToMessage, type ReplyOutcome, type ReplyStore } from '@/lib/ai/reply'
 import { readVoiceNote } from '@/lib/meta/voice'
 import { maxDelayMs, replyDelay, showTyping, sleep } from '@/lib/meta/typing'
-import { fallbackKind, fallbackText, FALLBACK_WINDOW_MS, type FallbackKind } from '@/lib/meta/attachment-fallback'
+import { fallbackKind, fallbackText, imageReplyText, FALLBACK_WINDOW_MS, type FallbackKind, type ImageReplyKind } from '@/lib/meta/attachment-fallback'
+import { readCustomerImage } from '@/lib/meta/image'
+import { MAX_IMAGE_READS_PER_HOUR } from '@/lib/ai/image-read'
 import { recordResult, type RowMetadata } from '@/lib/meta/delivery'
 import { fetchInstagramUsername, sendInstagramText, sendMessengerText, sendWhatsAppText, type SendResult } from '@/lib/meta/send'
 import type { InboundMedia, InboundMessengerEvent, InboundWhatsAppMessage } from '@/lib/meta/webhook'
@@ -346,6 +348,14 @@ async function handleInbound(supabase: SupabaseClient, channel: InboundChannel, 
     // A voice note, for a client who has switched voice on: read, and answered as if typed
     const voice = await understandVoice(supabase, channel, transport, message, conversationId, autoReply, placeholder.id)
     if (voice) return voice
+    // An image, for a client who has switched images on: read, and handled by what it is. Null: not read, so as before
+    const image = await understandImage(supabase, channel, transport, message, conversationId, autoReply, placeholder.id, { [typeKey]: message.type, placeholder: true })
+    if (image?.done) return image.done
+    if (image?.answer) {
+      // The description is on the row by now: the pipeline reads it from there (reply.ts, modelHistory)
+      if (image.answer === 'document') await markAttachmentForPerson(supabase, channel, conversationId)
+      return answerMessage(supabase, channel, transport, message, conversationId, autoReply, placeholder.id, WHATSAPP_PLACEHOLDER_AR.image, { imageDocument: image.answer === 'document' })
+    }
     // A person has the conversation: they can look. Otherwise the fallback, once per ten minutes, and the mark
     const kind = fallbackKind(message.type)
     const send = autoReply && kind ? await attachmentFallback(supabase, channel, transport, conversationId, message.from, kind) : 'none'
@@ -362,10 +372,114 @@ async function handleInbound(supabase: SupabaseClient, channel: InboundChannel, 
     .single<{ id: string }>()
   if (userMessageError) throw userMessageError
 
+  // Words that came with an image, for a client who has switched images on: the image is read first, and
+  // the words are answered with it in context. Anything it cannot be answered from leaves the words
+  // answered as before, with the mark that goes with what the image was
+  const image = await understandImage(supabase, channel, transport, message, conversationId, autoReply, userMessage.id, { [typeKey]: message.type }, true)
+  if (image?.answer) {
+    if (image.answer === 'document') await markAttachmentForPerson(supabase, channel, conversationId)
+    return answerMessage(supabase, channel, transport, message, conversationId, autoReply, userMessage.id, text, { imageDocument: image.answer === 'document' })
+  }
   // Words that came with something the assistant has not read (an image, a file, a clip): it is told so,
   // and a person is asked to look at what came with them. No fallback text: the words are answered
-  if (autoReply && fallbackKind(message.type)) await markAttachmentForPerson(supabase, channel, conversationId)
+  if (autoReply && fallbackKind(message.type) && !image?.marked) await markAttachmentForPerson(supabase, channel, conversationId)
   return answerMessage(supabase, channel, transport, message, conversationId, autoReply, userMessage.id, text, { attachmentNotSeen: message.type !== 'text' })
+}
+
+/**
+ * AN IMAGE FOR A CLIENT WHO HAS SWITCHED IMAGES ON (bot_settings.understand_images,
+ * off by default: off, this returns null and nothing here runs, so a client
+ * who never touched the switch gets exactly what they got before). The image
+ * is fetched, read once and dropped (src/lib/meta/image.ts); what is kept is
+ * metadata.image on the message's own row, and what that may hold is decided
+ * by the category (src/lib/ai/image-read.ts): a description for a text or
+ * screenshot image, and nothing but the category for every other.
+ *
+ * Only while the bot is the one answering: a person who has the conversation
+ * can look at the image themselves, and a read costs. At most six reads per
+ * conversation per hour, an attempt that failed included: past it, null.
+ *
+ * What it returns:
+ *   null               not read (switch off, a person has it, not an image, the
+ *                      limit) or read and to be handled as before (the strict
+ *                      rule, a failure): the caller sends what it always sent
+ *   { answer }         the reply model answers: 'described' with the
+ *                      description in context, 'document' told only that a
+ *                      document arrived (the caller marks it for a person)
+ *   { done }           this function spoke: too large, unreadable, or the
+ *                      medical acknowledgement (and its mark). Only for an
+ *                      image with no words
+ *   { marked: true }   words came with a medical image: marked medical_image
+ *                      here, and the caller answers the words as before
+ */
+async function understandImage(
+  supabase: SupabaseClient,
+  channel: InboundChannel,
+  transport: Transport,
+  message: Inbound,
+  conversationId: string,
+  autoReply: boolean,
+  rowId: string,
+  rowMetadata: Record<string, unknown>,
+  withWords = false
+): Promise<{ answer?: 'described' | 'document'; done?: InboundDisposition; marked?: true } | null> {
+  if (message.type !== 'image' || !message.media || !autoReply) return null
+  let enabled = false
+  try {
+    enabled = (await loadBotSettings(supabase, channel.client_id)).understand_images
+  } catch (error) {
+    // Unread settings are the behaviour before images were read: off
+    console.error(`[${SOURCE}] reading the image switch failed`, { channelId: channel.id, error: errorForLog(error) })
+  }
+  if (!enabled) return null
+
+  // Six an hour, counted from the rows an attempt left its mark on
+  const since = new Date(Date.now() - 3_600_000).toISOString()
+  const { count, error: countError } = await supabase
+    .from('messages')
+    .select('id', { count: 'exact', head: true })
+    .eq('conversation_id', conversationId)
+    .eq('role', 'user')
+    .gte('created_at', since)
+    .not('metadata->image', 'is', null)
+  if (countError) {
+    console.error(`[${SOURCE}] counting the image reads failed`, { channelId: channel.id, conversationId, error: errorForLog(countError) })
+    return null
+  }
+  if ((count ?? 0) >= MAX_IMAGE_READS_PER_HOUR) {
+    console.info(`[${SOURCE}] image not read: the hourly limit`, { channelId: channel.id, conversationId })
+    return null
+  }
+
+  const read = await readCustomerImage({ supabase, channelId: channel.id, clientId: channel.client_id, conversationId, platform: transport.name, media: message.media })
+  // All that is ever kept of the image: on its own row, beside what the row already said
+  const image = read.ok ? read.outcome.stored : { read: false, failed: read.kind }
+  const { error } = await supabase.from('messages').update({ metadata: { ...rowMetadata, image } }).eq('id', rowId)
+  if (error) throw error
+  console.info(`[${SOURCE}] image read`, { channelId: channel.id, conversationId, messageId: message.messageId, outcome: read.ok ? read.outcome.action : read.kind })
+
+  const say = async (kind: ImageReplyKind): Promise<InboundDisposition> => {
+    const body = imageReplyText(kind, await conversationLanguage(supabase, channel.client_id, conversationId))
+    const send = await notice(supabase, transport, channel.id, conversationId, message.from, `image_${kind}`, body)
+    return { kind: 'not_text', type: message.type, conversationId, send }
+  }
+
+  if (!read.ok) {
+    // Too large or unreadable is the customer's to fix: told so, not marked. With words, the words are answered instead
+    if (read.kind === 'failed' || withWords) return null
+    return { done: await say(read.kind) }
+  }
+  switch (read.outcome.action) {
+    case 'answer':
+      return { answer: 'described' }
+    case 'document':
+      return { answer: 'document' }
+    case 'medical':
+      await conversationStore({ supabase, clientId: channel.client_id, conversationId, source: SOURCE }).markForPerson('medical_image')
+      return withWords ? { marked: true } : { done: await say('medical') }
+    case 'fallback':
+      return null
+  }
 }
 
 /**
@@ -458,7 +572,7 @@ async function answerMessage(
   autoReply: boolean,
   userMessageId: string,
   text: string,
-  options: { fromVoice?: boolean; attachmentNotSeen?: boolean }
+  options: { fromVoice?: boolean; attachmentNotSeen?: boolean; imageDocument?: boolean }
 ): Promise<InboundDisposition> {
   // Seen, then typing, while the model works (src/lib/meta/typing.ts): only where the bot is the one answering.
   // Not awaited: a failed sender action never holds the reply, and it never throws
@@ -489,6 +603,7 @@ async function answerMessage(
     surface: transport.name,
     ...(options.fromVoice ? { fromVoice: true } : {}),
     ...(options.attachmentNotSeen ? { attachmentNotSeen: true } : {}),
+    ...(options.imageDocument ? { imageDocument: true } : {}),
   })
 
   let send: Sent = 'none'
@@ -603,10 +718,10 @@ async function sendRow(supabase: SupabaseClient, transport: Transport, channelId
   return result.kind
 }
 
-type Notice = 'handoff' | 'unavailable' | 'unsupported' | 'attachment' | 'media_failed' | 'unclear_audio' | 'audio_too_long'
+type Notice = 'handoff' | 'unavailable' | 'unsupported' | 'attachment' | 'media_failed' | 'unclear_audio' | 'audio_too_long' | `image_${ImageReplyKind}`
 
 /** Said every time it applies: each of these answers one voice note that failed, and a customer who sends it again is answered again, not met with silence */
-const ALWAYS_DUE: Notice[] = ['media_failed', 'unclear_audio', 'audio_too_long']
+const ALWAYS_DUE: Notice[] = ['media_failed', 'unclear_audio', 'audio_too_long', 'image_too_large', 'image_unreadable', 'image_medical', 'image_view_once']
 type Outbound = { role: string; content: string; created_at: string; metadata: { notice?: string } | null }
 
 /**

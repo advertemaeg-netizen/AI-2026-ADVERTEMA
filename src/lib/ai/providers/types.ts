@@ -83,6 +83,21 @@ export interface AiProvider {
     timeoutMs: number
   }): Promise<Completion>
 
+  /**
+   * One image, read into the structured answer `schema` describes. The bytes
+   * are sent inline and held nowhere else. Optional: a provider without it
+   * reads no images, and the caller falls back (src/lib/ai/image-read.ts).
+   * Only the provider production answers with implements it.
+   */
+  readImage?(request: {
+    model: string
+    systemPrompt: string
+    image: { bytes: Buffer; mimeType: string }
+    detail: 'low' | 'high'
+    schema: JsonSchema
+    timeoutMs: number
+  }): Promise<Completion>
+
   /** One vector of `dimensions` numbers per text, in the same order */
   embed(request: {
     model: string

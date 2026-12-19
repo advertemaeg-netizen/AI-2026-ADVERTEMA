@@ -145,6 +145,25 @@ export type Message = {
   delivery?: { failed?: string } | null
   /** metadata.transcript: the words are the automatic transcript of a voice note (the audio is not kept), and may be wrong */
   transcript?: boolean | null
+  /** What the message came as on its channel ('image', 'audio'…), when it was more than typed words */
+  whatsapp_type?: string | null
+  messenger_type?: string | null
+  instagram_type?: string | null
+  /** metadata.image.summary: the automatic one-sentence description of an image that was read (the image is not kept) */
+  image_summary?: string | null
+}
+
+/**
+ * Whether a message is an image the customer sent, and its automatic
+ * description when one was kept. Null for anything that is not an image.
+ * A description exists only for a text or screenshot image
+ * (src/lib/ai/image-read.ts): every other image is "not described".
+ */
+export function messageImage(message: Pick<Message, 'role' | 'whatsapp_type' | 'messenger_type' | 'instagram_type' | 'image_summary'>): { summary: string | null } | null {
+  if (message.role !== 'user') return null
+  if (![message.whatsapp_type, message.messenger_type, message.instagram_type].includes('image')) return null
+  const summary = typeof message.image_summary === 'string' && message.image_summary.trim() ? message.image_summary.trim() : null
+  return { summary }
 }
 
 /**

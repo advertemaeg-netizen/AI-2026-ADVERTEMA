@@ -50,7 +50,9 @@ const DETAIL_COLUMNS = `
 `
 
 // The send state, a bot reply's failure and whether the words are a voice note's transcript only: the rest of metadata stays on the server
-const MESSAGE_COLUMNS = 'id, conversation_id, role, content, sender_id, created_at, send:metadata->send, delivery:metadata->delivery, transcript:metadata->transcript'
+// Of an image, only whether the row is one and the one-sentence summary: the text read off a screenshot stays on the server
+const MESSAGE_COLUMNS =
+  'id, conversation_id, role, content, sender_id, created_at, send:metadata->send, delivery:metadata->delivery, transcript:metadata->transcript, whatsapp_type:metadata->whatsapp_type, messenger_type:metadata->messenger_type, instagram_type:metadata->instagram_type, image_summary:metadata->image->summary'
 
 export async function getConversations(
   filters: ConversationFilters = {}

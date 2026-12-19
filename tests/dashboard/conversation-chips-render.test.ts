@@ -162,3 +162,47 @@ describe('the filter row above the inbox', () => {
     expect(render(await StatusFilter({ view: undefined, counts: null, params: {} })).match(/<a /g)).toHaveLength(9)
   })
 })
+
+describe('an image in the conversation', () => {
+  const message = (extra: Record<string, unknown>) => ({
+    id: crypto.randomUUID(),
+    conversation_id: '00000000-0000-4000-8000-000000000001',
+    role: 'user',
+    content: '[image]',
+    sender_id: null,
+    created_at: NOW,
+    ...extra,
+  })
+  const view = async (messages: Record<string, unknown>[]) => {
+    const { ConversationView } = await import('../../app/[locale]/dashboard/conversations/[id]/_components/conversation-view')
+    return render(
+      createElement(ConversationView, {
+        initialConversation: conversation('enquiry', null),
+        initialMessages: messages,
+        reply: { blocked: null, windowEndsAt: null },
+        origin: null,
+        team: [],
+        leads: [],
+        canManage: true,
+        currentUserId: '00000000-0000-4000-8000-000000000009',
+      } as never)
+    )
+  }
+
+  it.each(['whatsapp_type', 'messenger_type', 'instagram_type'])('shows the label and the summary under an image that was described (%s)', async (key) => {
+    const html = await view([message({ [key]: 'image', image_summary: 'A TEST SUMMARY' })])
+    expect(html).toContain(T.imageSummaryLabel)
+    expect(html).toContain('A TEST SUMMARY')
+    expect(html).not.toContain(T.imageNotDescribed)
+  })
+
+  it('shows "not described" under an image with no summary, and nothing under a message that is not an image', async () => {
+    const plain = await view([message({ messenger_type: 'image', image_summary: null })])
+    expect(plain).toContain(T.imageNotDescribed)
+    expect(plain).not.toContain(T.imageSummaryLabel)
+
+    const others = await view([message({}), message({ whatsapp_type: 'audio' }), message({ role: 'assistant', messenger_type: 'image' })])
+    expect(others).not.toContain(T.imageNotDescribed)
+    expect(others).not.toContain(T.imageSummaryLabel)
+  })
+})
