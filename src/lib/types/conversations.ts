@@ -23,12 +23,60 @@ export type DateRange = (typeof DATE_RANGES)[number]
 
 export type MessageRole = 'user' | 'assistant' | 'agent' | 'system'
 
+/**
+ * WHERE THE CUSTOMER STANDS, exactly one, read from the conversation's open
+ * lead by the database (conversation_stage, 20261129100000), never stored:
+ * booked > details_captured > numbers_sent > enquiry. A closed conversation
+ * has none. No stage ever says anything about the person, only about the sale.
+ */
+export const CONVERSATION_STAGES = ['enquiry', 'numbers_sent', 'details_captured', 'booked'] as const
+export type ConversationStage = (typeof CONVERSATION_STAGES)[number]
+
+/**
+ * WHAT NEEDS ATTENTION, none or one, the first that applies, in this order
+ * (conversation_alert, same migration): needs_team (the existing mark), upset
+ * (the assistant's reading, cleared by a person), waiting (the customer wrote
+ * last and nobody answered), no_reply (we wrote last, hours ago, and they are
+ * not booked). A closed conversation has none.
+ */
+export const CONVERSATION_ALERTS = ['needs_team', 'upset', 'waiting', 'no_reply'] as const
+export type ConversationAlert = (typeof CONVERSATION_ALERTS)[number]
+
+/**
+ * The three numbers the alerts turn on. THE DATABASE'S ARE THE ONES THAT
+ * DECIDE (conversation_alert_thresholds): the alert is worked out in SQL so
+ * the filter and the counts cover every conversation, not the 100 loaded.
+ * This copy only words the no-reply hint, and
+ * tests/dashboard/conversation-status.test.ts fails if the two differ.
+ */
+export const CONVERSATION_ALERT_THRESHOLDS = {
+  WAITING_GRACE_SECONDS: 120,
+  NO_REPLY_AFTER_HOURS: 3,
+  NO_REPLY_MAX_DAYS: 7,
+} as const
+
+/** The chip row above the inbox: one selection, kept in the URL as ?view= */
+export type ConversationView = { kind: 'alert'; key: ConversationAlert } | { kind: 'stage'; key: ConversationStage }
+
+/** ?view=alert.waiting, ?view=stage.booked; anything else is no selection */
+export function parseConversationView(value: string | string[] | undefined): ConversationView | undefined {
+  if (typeof value !== 'string') return undefined
+  const [kind, key] = value.split('.')
+  if (kind === 'alert' && (CONVERSATION_ALERTS as readonly string[]).includes(key)) return { kind, key: key as ConversationAlert }
+  if (kind === 'stage' && (CONVERSATION_STAGES as readonly string[]).includes(key)) return { kind, key: key as ConversationStage }
+  return undefined
+}
+
+export type ConversationStatusCounts = { all: number; alert: Record<ConversationAlert, number>; stage: Record<ConversationStage, number> }
+
 export type ConversationFilters = {
   clientId?: string
   status?: ConversationStatus
   channelType?: ChannelType
   range?: DateRange
   q?: string
+  /** The chip row's selection: applied in the database, to every conversation */
+  view?: ConversationView
 }
 
 export type ConversationListItem = {
@@ -43,6 +91,9 @@ export type ConversationListItem = {
   /** Since when a visitor message has had no real answer (the AI call failed); null once a person replies */
   needs_human_since: string | null
   needs_human_reason: NeedsHumanReason | null
+  /** Null for a closed conversation */
+  stage: ConversationStage | null
+  alert: ConversationAlert | null
   client: { id: string; name: string }
   channel: { id: string; type: ChannelType; name: string }
 }

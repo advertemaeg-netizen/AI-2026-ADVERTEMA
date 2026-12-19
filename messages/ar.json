@@ -439,6 +439,29 @@
     }
   },
   "conversations": {
+    "stage": {
+      "enquiry": "استفسار",
+      "numbers_sent": "اتبعتله الأرقام",
+      "details_captured": "سجّل بياناته",
+      "booked": "حجز"
+    },
+    "alert": {
+      "needs_team": "محتاج الفريق",
+      "upset": "غاضب أو شكوى",
+      "waiting": "مستني ردنا",
+      "no_reply": "لم يرد بعد",
+      "clearUpset": "تم التعامل",
+      "clearUpsetConfirm": "نعلّم المحادثة دي إنه تم التعامل معاها؟",
+      "hint": {
+        "waiting": "آخر رسالة من العميل ولسه محدش رد.",
+        "no_reply": "آخر رسالة مننا، والعميل مردش من {hours, plural, one {ساعة} two {ساعتين} few {# ساعات} many {# ساعة} other {# ساعة}}.",
+        "upset": "المساعد شاف إن العميل غاضب أو بيشتكي. راجع المحادثة."
+      }
+    },
+    "filter": {
+      "all": "الكل",
+      "label": "فلتر بالحالة"
+    },
     "title": "المحادثات",
     "needsHuman": {
       "badge": {
@@ -534,6 +557,7 @@
       "assignedTo": "مُسندة إلى"
     },
     "toast": {
+      "upsetCleared": "اتعلّمت إنه تم التعامل معاها",
       "statusUpdated": "تم تحديث الحالة",
       "assigned": "تم إسناد المحادثة",
       "unassigned": "تم إلغاء الإسناد",

@@ -25,8 +25,15 @@ export function InboxRealtime() {
       })
       .subscribe()
 
+    // "Waiting for us" and "no reply yet" turn on the clock, with no row changing: once a minute the
+    // list is read again, while the tab is the one being looked at
+    const tick = setInterval(() => {
+      if (document.visibilityState === 'visible') router.refresh()
+    }, 60_000)
+
     return () => {
       clearTimeout(timer)
+      clearInterval(tick)
       supabase.removeChannel(channel)
     }
   }, [router])

@@ -11,10 +11,13 @@ import { rangeStart, searchTerm } from '@/lib/list-filters'
 import {
   CONVERSATION_STATUSES,
   type ConversationActionResult,
+  type ConversationAlert,
   type ConversationDetail,
   type ConversationFilters,
   type ConversationListItem,
+  type ConversationStage,
   type ConversationStatus,
+  type ConversationStatusCounts,
   RETRYABLE_FAILURES,
   isStuck,
   type Message,
@@ -33,6 +36,7 @@ const MAX_MESSAGE_LENGTH = 4000
 const LIST_COLUMNS = `
   id, status, contact_name, contact_identifier, last_message_at,
   last_message_preview, last_message_role, assigned_to, needs_human_since, needs_human_reason,
+  stage:conversation_stage, alert:conversation_alert,
   client:clients!inner(id, name),
   channel:channels!inner(id, type, name)
 `
@@ -40,6 +44,7 @@ const LIST_COLUMNS = `
 const DETAIL_COLUMNS = `
   id, status, contact_name, contact_identifier, last_message_at,
   last_message_preview, last_message_role, assigned_to, needs_human_since, needs_human_reason, created_at, auto_reply_enabled, thread,
+  stage:conversation_stage, alert:conversation_alert,
   client:clients!inner(id, name, industry, status),
   channel:channels!inner(id, type, name)
 `
@@ -65,6 +70,9 @@ export async function getConversations(
   if (filters.status) query = query.eq('status', filters.status)
   if (filters.channelType) query = query.eq('channel.type', filters.channelType)
   if (filters.range) query = query.gte('last_message_at', rangeStart(filters.range))
+  // The chip row: the database works the stage and the alert out per row (computed columns), so the
+  // filter covers every conversation, not the rows this page loaded
+  if (filters.view) query = query.eq(filters.view.kind === 'alert' ? 'conversation_alert' : 'conversation_stage', filters.view.key)
 
   const term = filters.q ? searchTerm(filters.q) : ''
   if (term) {
@@ -269,6 +277,59 @@ export async function retryAgentMessage(messageId: string): Promise<Conversation
   const sent = await deliverAndRead(admin, conversation, { ...visible, send: sending })
   revalidatePath(INBOX_PATH, 'page')
   return { ok: true, data: sent }
+}
+
+/**
+ * The counts on the chip row: every private-message conversation this user
+ * can see (one client's, when one is picked), per alert and per stage, from
+ * one database function (conversation_status_counts: RLS decides the rows).
+ * The other filters of the bar do not narrow them: they say how the whole
+ * inbox stands. A failure is logged and reads as no counts, never as zeros.
+ */
+export async function getConversationStatusCounts(clientId?: string): Promise<ConversationStatusCounts | null> {
+  const { supabase, profile } = await getSession()
+  if (!profile) return null
+  const { data, error } = await supabase.rpc('conversation_status_counts', clientId ? { p_client_id: clientId } : {})
+  if (error) {
+    console.error('[conversations] conversation_status_counts', errorForLog(error))
+    return null
+  }
+  const counts: ConversationStatusCounts = {
+    all: 0,
+    alert: { needs_team: 0, upset: 0, waiting: 0, no_reply: 0 },
+    stage: { enquiry: 0, numbers_sent: 0, details_captured: 0, booked: 0 },
+  }
+  for (const row of (data ?? []) as { kind: string; key: string; conversations: number | string }[]) {
+    const n = Number(row.conversations)
+    if (row.kind === 'all') counts.all = n
+    else if (row.kind === 'alert' && row.key in counts.alert) counts.alert[row.key as ConversationAlert] = n
+    else if (row.kind === 'stage' && row.key in counts.stage) counts.stage[row.key as ConversationStage] = n
+  }
+  return counts
+}
+
+/**
+ * A person marks the upset alert handled (clear_conversation_upset). The
+ * database keeps who and when, and the message it was cleared through, so the
+ * same message cannot raise it again. Not while a super admin views a
+ * customer's account: the database refuses that too.
+ */
+export async function clearConversationUpset(id: string): Promise<ConversationActionResult> {
+  if (await isImpersonating()) return { ok: false, error: 'impersonating' }
+  const { supabase, profile } = await getSession()
+  if (!profile) return { ok: false, error: 'unauthorized' }
+  if (!UUID_PATTERN.test(id)) return { ok: false, error: 'notFound' }
+
+  const { data, error } = await supabase.rpc('clear_conversation_upset', { p_conversation_id: id })
+  if (error) {
+    console.error('[conversations] clearConversationUpset', errorForLog(error))
+    return { ok: false, error: 'unknown' }
+  }
+  // Nothing to clear, or a conversation this user cannot touch: the same answer
+  if (data !== true) return { ok: false, error: 'notFound' }
+
+  revalidatePath(INBOX_PATH, 'page')
+  return { ok: true }
 }
 
 export async function updateConversationStatus(

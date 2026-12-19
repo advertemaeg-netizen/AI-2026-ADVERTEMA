@@ -439,6 +439,29 @@
     }
   },
   "conversations": {
+    "stage": {
+      "enquiry": "Enquiry",
+      "numbers_sent": "Booking numbers sent",
+      "details_captured": "Details captured",
+      "booked": "Booked"
+    },
+    "alert": {
+      "needs_team": "Needs team",
+      "upset": "Upset or complaint",
+      "waiting": "Waiting for us",
+      "no_reply": "No reply yet",
+      "clearUpset": "Handled",
+      "clearUpsetConfirm": "Mark this conversation as handled?",
+      "hint": {
+        "waiting": "The customer wrote last and nobody has answered yet.",
+        "no_reply": "We wrote last, and the customer has not answered for {hours, plural, one {# hour} other {# hours}}.",
+        "upset": "The assistant read the customer as upset or complaining. Review the conversation."
+      }
+    },
+    "filter": {
+      "all": "All",
+      "label": "Filter by status"
+    },
     "title": "Conversations",
     "needsHuman": {
       "badge": {
@@ -534,6 +557,7 @@
       "assignedTo": "Assigned to"
     },
     "toast": {
+      "upsetCleared": "Marked as handled",
       "statusUpdated": "Status updated",
       "assigned": "Conversation assigned",
       "unassigned": "Conversation unassigned",

@@ -92,8 +92,8 @@ describe('the booking order is injected by code, after the booking JSON instruct
     const lines = BOOKING_ORDER_INSTRUCTIONS.split('\n')
     const steps = lines.filter((line) => /^\d\. /.test(line))
     expect(steps.map((line) => line[0])).toEqual(['1', '2', '3', '4'])
-    // The owner's text is 896 characters; the branch line (the model's, 44 characters) and its line break make 941
-    expect(BOOKING_ORDER_INSTRUCTIONS).toHaveLength(941)
+    // The owner's text with the conditional branch line and the closed-day line of the third batch
+    expect(BOOKING_ORDER_INSTRUCTIONS).toHaveLength(988)
     expect(lines.filter((line) => line.startsWith('- '))).toHaveLength(9)
   })
 })

@@ -1,6 +1,6 @@
 import { z } from 'zod'
 import type { ChannelType } from './channels'
-import type { DateRange } from './conversations'
+import type { ConversationStage, DateRange } from './conversations'
 
 export const LEAD_STATUSES = [
   'new',
@@ -56,7 +56,8 @@ export type LeadListItem = {
   appointment_confirmed: boolean
   ai_appointment: Pick<AiAppointment, 'at' | 'day_only' | 'validated'> | null
   client: { id: string; name: string }
-  conversation: { id: string; channel: { type: ChannelType; name: string } | null } | null
+  /** `stage`: where the customer stands (conversation_stage), read for the lead panel only; null for a closed conversation */
+  conversation: { id: string; channel: { type: ChannelType; name: string } | null; stage?: ConversationStage | null } | null
 }
 
 /** What the status badge reads besides the status (LeadStatusBadge) */

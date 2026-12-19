@@ -14,8 +14,9 @@
  * then a day that branch works, then the hour, then the name and the mobile
  * number together in one message.
  *
- * The first fixed rule is the branch line. Of the two the owner gave, this is
- * the model's ("ask for the branch first"), not the system's: a wish to book
+ * The first fixed rule is the branch line, the model's ("ask for the branch
+ * first"), with its condition since the third batch (more than one branch,
+ * and none chosen yet). The model's, not the system's: a wish to book
  * that names no day is reported as no appointment, so the model writes that
  * turn's reply and is the one who must ask. Once a day or a time is reported
  * with no branch chosen, code asks instead (ask_branch, src/lib/ai/reply.ts).
@@ -38,10 +39,10 @@ export const BOOKING_ORDER_INSTRUCTIONS = `## ترتيب الحجز
 4. الاسم ورقم الموبايل معًا في رسالة واحدة.
 
 قواعد ثابتة:
-- اسأل عن الفرع أولًا، قبل أي سؤال عن اليوم.
+- إذا كان للنشاط أكثر من فرع ولم يُحدَّد الفرع بعد، فاسأل عن الفرع أولًا قبل أي سؤال عن اليوم.
 - اسأل عن شيء واحد في الرسالة الواحدة، ما عدا الاسم ورقم الموبايل فيُطلبان معًا.
 - لا تسأل عن اليوم ولا تعرض أيامًا قبل معرفة الفرع إذا كان للنشاط أكثر من فرع.
-- إذا ذكر العميل يومًا لا يعمل فيه الفرع، فقل ذلك واعرض أقرب يومين متاحين في الرسالة نفسها.
+- إذا ذكر العميل يومًا لا يعمل فيه الفرع، فقل ذلك واعرض أيام عمل الفرع في الرسالة نفسها.
 - لا تطلب الاسم ولا الرقم قبل أن يكتمل الموعد.
 - لا تسأل مرة أخرى عن شيء قاله العميل بالفعل.
 - إذا رُفض وقت لأنه خارج المواعيد، فالفرع والخدمة واليوم تبقى كما هي، اسأل عن الوقت وحده.

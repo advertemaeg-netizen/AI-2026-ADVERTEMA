@@ -50,6 +50,7 @@ import {
   type LeadUpdateInput,
 } from '@/lib/types/leads'
 import { LeadStatusBadge } from '../../_components/lead-status-badge'
+import { StageChip } from '../../../conversations/_components/conversation-chips'
 import { LeadVisitsList } from '../../_components/lead-visits-list'
 import { AppointmentCard } from './appointment-card'
 
@@ -156,6 +157,8 @@ export function LeadView({
           <div className="flex flex-wrap items-center gap-2">
             <h1 className="page-title truncate max-md:whitespace-normal">{lead.name || t('unnamed')}</h1>
             <LeadStatusBadge status={lead.status} visit={lead} />
+            {/* Where the customer stands in the conversation this lead came from, as the inbox shows it */}
+            {lead.conversation?.stage && <StageChip stage={lead.conversation.stage} />}
             {lead.visit_number > 1 && (
               <Badge variant="outline">{t('visits.returning', { number: lead.visit_number })}</Badge>
             )}

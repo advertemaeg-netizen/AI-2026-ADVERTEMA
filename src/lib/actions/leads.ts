@@ -95,7 +95,8 @@ export async function getLead(id: string): Promise<{
     .from('leads')
     .select(
       `${LIST_COLUMNS}, budget, branch, notes, updated_at, ai_extracted_data,
-       showed_up, arrival_confirmed_at, no_show_reason, ${conversationEmbed(false)}`
+       showed_up, arrival_confirmed_at, no_show_reason,
+       conversation:conversations(id, stage:conversation_stage, channel:channels(type, name))`
     )
     .eq('id', id)
     .maybeSingle<Omit<LeadDetail, 'visit_number' | 'visits'>>()

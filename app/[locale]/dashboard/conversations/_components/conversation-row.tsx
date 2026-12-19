@@ -1,9 +1,9 @@
 import { useTranslations } from 'next-intl'
 import { Link } from '@/i18n/navigation'
 import { RelativeTime } from '@/components/relative-time'
-import { StateBadge } from '@/components/ui/badge'
-import { DEFAULT_NEEDS_HUMAN_REASON, type ConversationListItem } from '@/lib/types/conversations'
+import type { ConversationListItem } from '@/lib/types/conversations'
 import { ContactAvatar, StatusBadge, useChannelName, useContactLabel } from './conversation-bits'
+import { AlertChip, StageChip } from './conversation-chips'
 
 export function ConversationRow({ conversation }: { conversation: ConversationListItem }) {
   const t = useTranslations('conversations')
@@ -55,12 +55,9 @@ export function ConversationRow({ conversation }: { conversation: ConversationLi
             )}
           </p>
           <div className="flex min-w-0 flex-wrap items-center gap-1.5">
-            {conversation.needs_human_since && (
-              <StateBadge state={conversation.needs_human_reason ?? DEFAULT_NEEDS_HUMAN_REASON} variant="destructive">
-                {t(`needsHuman.badge.${conversation.needs_human_reason ?? DEFAULT_NEEDS_HUMAN_REASON}`)}
-              </StateBadge>
-            )}
-            <StatusBadge status={conversation.status} />
+            {/* What needs attention, then where the customer stands; a closed conversation has neither and keeps its closed badge */}
+            <AlertChip conversation={conversation} />
+            {conversation.stage ? <StageChip stage={conversation.stage} /> : <StatusBadge status={conversation.status} />}
           </div>
         </div>
       </div>

@@ -78,6 +78,7 @@ function playgroundStore(clientId: string, messages: PlaygroundMessage[], leads:
       return { error: null }
     },
     async markForPerson() {},
+    async markNumbersSent() {},
     async countMessage() {
       // Counted like a widget reply. consume_client_message is service-role
       // only; access to this client was checked before the pipeline ran.

@@ -1,4 +1,5 @@
 import { withoutSpacedDashes } from '@/lib/ai/dashes'
+import { replyCarriesBusinessNumber } from '@/lib/ai/numbers-sent'
 import { validPhonesIn } from '@/lib/phone'
 import { after } from 'next/server'
 import type { SupabaseClient } from '@supabase/supabase-js'
@@ -156,6 +157,12 @@ export type ReplyStore = {
    * request: the visitor has their message either way.
    */
   markForPerson(reason: NeedsHumanReason): Promise<void>
+  /**
+   * The reply that just went out carried one of the business's own numbers
+   * (src/lib/ai/numbers-sent.ts): the conversation's stage becomes
+   * numbers_sent. Set once, never moved. Never fails the request.
+   */
+  markNumbersSent(): Promise<void>
   /** One message of the client's monthly allowance (consume_client_message) */
   countMessage(): Promise<{ error: { message: string } | null }>
   /**
@@ -235,6 +242,10 @@ export function conversationStore({
         .eq('id', conversationId)
         .is('needs_human_since', null)
       if (error) console.error(`[${source}] marking the conversation for a person failed`, errorForLog(error))
+    },
+    async markNumbersSent() {
+      const { error } = await supabase.from('conversations').update({ numbers_sent_at: new Date().toISOString() }).eq('id', conversationId).is('numbers_sent_at', null)
+      if (error) console.error(`[${source}] noting that numbers were sent failed`, errorForLog(error))
     },
     async countMessage() {
       const { error } = await supabase.rpc('consume_client_message', { p_client_id: clientId })
@@ -516,6 +527,8 @@ export async function replyToMessage({
     (!severalBranches || branch !== null) &&
     resolvesWhole(previousDraft, mode, branch?.schedule ?? null)
 
+  // The prompt the model was given on this turn: what a number in the reply is checked against (numbers-sent.ts)
+  let promptGiven: string | null = null
   try {
     // A day or time held from earlier may become the appointment on this
     // message without the model reporting one: it is told so before it answers
@@ -535,6 +548,7 @@ export async function replyToMessage({
       startedFromComment,
       extraInstructions: [...(voiceInConversation ? [VOICE_TRANSCRIPT_AR] : []), ...(attachmentNotSeen ? [ATTACHMENT_NOT_SEEN_AR] : [])],
     })
+    promptGiven = result.debug.systemPrompt
     raw = result.raw
 
     // The model reported; code decides. The name and the number are
@@ -876,6 +890,11 @@ export async function replyToMessage({
 
   const { error: usageError } = await store.countMessage()
   if (usageError) console.error(`[${source}] counting the message failed`, errorForLog(usageError))
+
+  // The stage: a number of the business's own, in a reply that reached the conversation
+  if (promptGiven && replyCarriesBusinessNumber(reply, promptGiven, [...visitorMessages, previousContact.phone, knownContact?.phone])) {
+    await store.markNumbersSent()
+  }
 
   scheduleLeadDetection([...history, { role: 'assistant', content: reply }], true, contact)
 

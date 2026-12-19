@@ -36,6 +36,8 @@ The LATEST statement always wins. Visitors change their minds mid-conversation: 
 - summary: one short sentence in Arabic describing the request
 Use null for anything not stated.
 
+customer_upset: true only when the customer's latest messages show clear anger, a complaint about the service, or a threat to leave or to report. Not for a neutral question, a price objection, or short replies. Judge tone only. Never infer or record anything about health. "Latest" is what the visitor wrote since the assistant last spoke: an earlier message that was already answered does not count again.
+
 Lines marked "Visitor (voice transcript)" are an automatic transcription of a voice note and may contain wrong words. Take buying intent from them freely. Take a name, a phone number, a date or a day from one ONLY when a later assistant message read that same value back and a later visitor message confirmed it, or the visitor later wrote it themselves; otherwise treat that detail as not given. A value the visitor confirmed counts as written by the visitor.
 `
 
@@ -65,6 +67,8 @@ const RESPONSE_SCHEMA = {
     branch: { type: ['string', 'null'] },
     preferred_time: { type: ['string', 'null'] },
     summary: { type: ['string', 'null'] },
+    // The conversation's upset alert (raiseUpset): tone only, and never part of the lead
+    customer_upset: { type: 'boolean' },
   },
   required: ['is_lead', 'confidence'],
 } satisfies JsonSchema
@@ -84,6 +88,8 @@ const analysisSchema = z.object({
   branch: nullableText,
   preferred_time: nullableText,
   summary: nullableText,
+  // Absent or malformed reads as not upset: an alert is raised only on a clear true
+  customer_upset: z.boolean().nullish().catch(null).transform((v) => v === true),
   appointment: appointmentRequestSchema.nullish().catch(null),
 })
 
@@ -238,11 +244,13 @@ export async function detectLead({
     const turns = returningFrom ? await historySinceClosed(supabase, conversationId, returningFrom) : history
     if (!turns.some((turn) => turn.role === 'user')) return
 
-    const analysis = await analyzeConversation(
+    const { customer_upset: upset, ...analysis } = await analyzeConversation(
       turns,
       { operation: 'lead_analysis', clientId, conversationId },
       !replied
     )
+    // Before anything about the lead: an upset customer need not be a lead at all
+    if (upset) await raiseUpset(supabase, conversationId, sourceMessageId)
     // Nobody told the visitor anything, so it is never confirmed here
     const bookFromAnalysis = async () => {
       if (replied || !analysis.appointment) return
@@ -335,6 +343,33 @@ export async function detectLead({
     await bookFromAnalysis()
   } catch (error) {
     console.error('[lead-detection] failed', errorForLog(error))
+  }
+}
+
+/**
+ * THE UPSET ALERT (conversation_alert, 20261129100000): the analysis read the
+ * customer's latest messages as angry, complaining or threatening to leave.
+ * Recorded on the conversation with the message that raised it (its seq), and
+ * only while no alert is standing and that message is newer than the one a
+ * person last cleared the alert through: clearing is never undone by the
+ * message it was cleared for. Tone only: nothing about the person is stored,
+ * and nothing of it goes on the lead. Never throws.
+ */
+export async function raiseUpset(supabase: SupabaseClient, conversationId: string, sourceMessageId: string | null) {
+  if (!sourceMessageId) return
+  try {
+    const { data: message, error: readError } = await supabase.from('messages').select('seq').eq('id', sourceMessageId).maybeSingle<{ seq: number }>()
+    if (readError) throw readError
+    if (!message) return
+    const { error } = await supabase
+      .from('conversations')
+      .update({ upset_since: new Date().toISOString(), upset_message_seq: message.seq })
+      .eq('id', conversationId)
+      .is('upset_since', null)
+      .or(`upset_cleared_through_seq.is.null,upset_cleared_through_seq.lt.${Number(message.seq)}`)
+    if (error) throw error
+  } catch (error) {
+    console.error('[lead-detection] raising the upset alert failed', errorForLog(error))
   }
 }
 

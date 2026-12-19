@@ -1,6 +1,6 @@
 'use client'
 
-import { useEffect, useMemo, useRef, useState, useTransition } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState, useTransition } from 'react'
 import { useFormatter, useTranslations } from 'next-intl'
 import { toast } from 'sonner'
 import { ArrowLeft, Bot, MessageSquareQuote, Mic, PanelRight, SendHorizontal, UserRoundCheck } from 'lucide-react'
@@ -19,11 +19,23 @@ import {
   SelectTrigger,
   SelectValue,
 } from '@/components/ui/select'
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+  AlertDialogTrigger,
+} from '@/components/ui/alert-dialog'
 import { ChannelIcon } from '@/components/channel-icon'
 import { RelativeTime } from '@/components/relative-time'
 import { cn } from '@/lib/utils'
 import {
   assignConversation,
+  clearConversationUpset,
   retryAgentMessage,
   sendAgentMessage,
   setConversationAutoReply,
@@ -47,6 +59,7 @@ import {
 import type { LeadVisit } from '@/lib/types/leads'
 import { commentAnchor, type ConversationOrigin } from '@/lib/types/comments'
 import { ContactAvatar, StatusBadge, useChannelName, useContactLabel } from '../../_components/conversation-bits'
+import { AlertChip, StageChip } from '../../_components/conversation-chips'
 import { LeadVisitsList } from '../../../leads/_components/lead-visits-list'
 
 const UNASSIGNED = 'unassigned'
@@ -139,6 +152,7 @@ export function ConversationView({
   currentUserId: string
 }) {
   const t = useTranslations('conversations')
+  const tCommon = useTranslations('common')
   const tChannels = useTranslations('channels')
   const tClientNav = useTranslations('clientNav')
   const format = useFormatter()
@@ -234,6 +248,47 @@ export function ConversationView({
       supabase.removeChannel(channel)
     }
   }, [conversation.id])
+
+  // THE STAGE AND THE ALERT are worked out by the database from the lead and the clock, so no change
+  // event carries them: they are read again when the conversation's row changes, and once a minute
+  const conversationId = conversation.id
+  const refreshStatus = useCallback(async () => {
+    const { data } = await createClient()
+      .from('conversations')
+      .select('stage:conversation_stage, alert:conversation_alert, needs_human_since, needs_human_reason')
+      .eq('id', conversationId)
+      .maybeSingle<Pick<ConversationDetail, 'stage' | 'alert' | 'needs_human_since' | 'needs_human_reason'>>()
+    if (data) setConversation((prev) => ({ ...prev, ...data }))
+  }, [conversationId])
+  useEffect(() => {
+    const supabase = createClient()
+    const channel = supabase
+      .channel(`conversation-status:${conversationId}`)
+      .on('postgres_changes', { event: 'UPDATE', schema: 'public', table: 'conversations', filter: `id=eq.${conversationId}` }, () => void refreshStatus())
+      .subscribe()
+    const tick = setInterval(() => {
+      if (document.visibilityState === 'visible') void refreshStatus()
+    }, 60_000)
+    return () => {
+      clearInterval(tick)
+      supabase.removeChannel(channel)
+    }
+  }, [conversationId, refreshStatus])
+
+  const [clearOpen, setClearOpen] = useState(false)
+  const [isClearing, startClearing] = useTransition()
+  function clearUpset() {
+    startClearing(async () => {
+      const result = await clearConversationUpset(conversation.id)
+      setClearOpen(false)
+      if (result.ok) {
+        toast.success(t('toast.upsetCleared'))
+        await refreshStatus()
+      } else {
+        toast.error(t(`errors.${result.error}`))
+      }
+    })
+  }
 
   useEffect(() => {
     endRef.current?.scrollIntoView({ block: 'end' })
@@ -476,6 +531,41 @@ export function ConversationView({
               <span aria-hidden>·</span>
               <span dir="auto" className="min-w-0 truncate">{conversation.channel.name}</span>
             </p>
+            {/* What needs attention, then where the customer stands, as on the inbox row */}
+            {(conversation.alert || conversation.stage) && (
+              <div className="mt-1 flex flex-wrap items-center gap-1.5">
+                <AlertChip conversation={conversation} />
+                {conversation.alert === 'upset' && (
+                  <AlertDialog open={clearOpen} onOpenChange={(next) => !isClearing && setClearOpen(next)}>
+                    <AlertDialogTrigger asChild>
+                      <Button variant="outline" size="xs" title={t('alert.hint.upset')}>
+                        {t('alert.clearUpset')}
+                      </Button>
+                    </AlertDialogTrigger>
+                    <AlertDialogContent>
+                      <AlertDialogHeader>
+                        <AlertDialogTitle>{t('alert.clearUpsetConfirm')}</AlertDialogTitle>
+                        <AlertDialogDescription>{t('alert.hint.upset')}</AlertDialogDescription>
+                      </AlertDialogHeader>
+                      <AlertDialogFooter>
+                        <AlertDialogCancel disabled={isClearing}>{tCommon('cancel')}</AlertDialogCancel>
+                        <AlertDialogAction
+                          disabled={isClearing}
+                          onClick={(e) => {
+                            // Keep the dialog open until the server responds
+                            e.preventDefault()
+                            clearUpset()
+                          }}
+                        >
+                          {t('alert.clearUpset')}
+                        </AlertDialogAction>
+                      </AlertDialogFooter>
+                    </AlertDialogContent>
+                  </AlertDialog>
+                )}
+                {conversation.stage && <StageChip stage={conversation.stage} />}
+              </div>
+            )}
           </div>
         </div>
 
