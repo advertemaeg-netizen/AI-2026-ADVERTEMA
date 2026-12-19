@@ -245,7 +245,8 @@ describe('no appointment without a name and a valid phone number', () => {
     const { say, leads } = await visitor()
 
     const first = await say('عايز أحجز زراعة بكرة 7 مساءً، أنا سامح والرقم 01554108276')
-    expect(first).toBe(`عشان أثبّت الحجز يوم ${TOMORROW_7PM_TEXT} محتاج اسمك بالكامل.`)
+    // The number came with the request: only the name is still missing
+    expect(first).toBe(APPOINTMENT.needDetails.replace('{time}', TOMORROW_7PM_TEXT).replace('{missing}', APPOINTMENT.missingName))
     expect((await leads())[0]).toMatchObject({ appointment_at: null, phone: '+201554108276', name: null })
 
     const second = await say('والتأمين بيغطي؟')

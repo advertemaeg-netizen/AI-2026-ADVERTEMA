@@ -227,7 +227,7 @@
     "toast": {
       "created": "Channel added",
       "activated": "Channel enabled",
-      "deactivated": "Channel paused",
+      "deactivated": "Channel paused. New messages will not be recorded until you turn it on.",
       "deleted": "Channel deleted",
       "copied": "Snippet copied"
     },
@@ -397,8 +397,8 @@
         "notShared": "This channel's account was not among the ones you shared this time, so the channel is unchanged. To refresh it, connect again and select the same account."
       },
       "limitReachedTwo": "The plan does not have room for two channels. Tick one, or upgrade the plan.",
-      "connectedPaused": "Connected. The channel is paused and is not answering anyone — turn it on from its card when you are ready.",
-      "connectedPausedMessagesBlocked": "Connected. The channel is paused and is not answering anyone — turn it on from its card when you are ready. Note that Instagram messages are blocked by the account's own setting; comments are unaffected."
+      "connectedPaused": "Connected. The channel is paused: it is not answering anyone, and messages that arrive while it is paused are not recorded here. Turn it on from its card when you are ready.",
+      "connectedPausedMessagesBlocked": "Connected. The channel is paused: it is not answering anyone, and messages that arrive while it is paused are not recorded here. Turn it on from its card when you are ready. Note that Instagram messages are blocked in the account's own settings; comments work as usual."
     },
     "picker": {
       "title": "Choose the account for {client}",
@@ -421,7 +421,7 @@
     },
     "channel": {
       "paused": {
-        "description": "This channel is paused and is not answering anyone."
+        "description": "This channel is paused: it is not answering anyone, and new messages are not recorded here until you turn it on."
       },
       "switchOn": {
         "confirm": {
@@ -447,7 +447,7 @@
         "inactive": "Needs a reply: subscription inactive",
         "no_answer": "Needs a reply: missing answer",
         "send_failed": "Reply not delivered",
-        "media_failed": "The customer sent an image or file and needs a review from the team",
+        "media_failed": "Image or file needs review",
         "medical_image": "Medical image: for staff"
       },
       "banner": {
@@ -456,7 +456,7 @@
         "inactive": "{count, plural, one {# conversation} other {# conversations}} left unanswered because the subscription is inactive.",
         "no_answer": "{count, plural, one {# conversation} other {# conversations}} the assistant had no answer for in the knowledge base.",
         "send_failed": "{count, plural, one {# conversation has} other {# conversations have}} a reply from your team that did not reach the visitor.",
-        "media_failed": "{count, plural, one {# conversation has} other {# conversations have}} a voice note or image the assistant could not read.",
+        "media_failed": "{count, plural, one {# conversation has} other {# conversations have}} an image, a file or a voice note the assistant did not read.",
         "medical_image": "{count, plural, one {# conversation has} other {# conversations have}} a medical image the assistant did not interpret."
       },
       "action": {
@@ -2416,7 +2416,7 @@
     },
     "contact": {
       "phoneInvalid": "That number doesn't look right. A mobile number is 11 digits starting with 01, or an international number starting with +. Could you send it again?",
-      "phoneGiveUp": "That number isn't valid either, so I can't record it. Someone from our team will contact you here and take your number.",
+      "phoneGiveUp": "That number isn't clear to me either. Someone from our team will contact you here and take the number.",
       "nameAsk": "Could I have your full name (first name and family name)?",
       "nameAck": "Thanks, {name}.",
       "phoneAsk": "Could I have your mobile number?",

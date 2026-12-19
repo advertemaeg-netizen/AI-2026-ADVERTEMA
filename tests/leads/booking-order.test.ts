@@ -88,10 +88,13 @@ describe('the booking order is injected by code, after the booking JSON instruct
     expect(prompt({ booking_mode: 'none' })).not.toContain(BOOKING_ORDER_INSTRUCTIONS)
   })
 
-  it('holds back the branch and the service lines: four steps, numbered 1 to 4', () => {
-    const steps = BOOKING_ORDER_INSTRUCTIONS.split('\n').filter((line) => /^\d\. /.test(line))
+  it('is the owner\'s text of 19 December 2026: four steps (branch, day, hour, name and mobile together), and the branch line first among the rules', () => {
+    const lines = BOOKING_ORDER_INSTRUCTIONS.split('\n')
+    const steps = lines.filter((line) => /^\d\. /.test(line))
     expect(steps.map((line) => line[0])).toEqual(['1', '2', '3', '4'])
-    expect(BOOKING_ORDER_INSTRUCTIONS).toHaveLength(609)
+    // The owner's text is 896 characters; the branch line (the model's, 44 characters) and its line break make 941
+    expect(BOOKING_ORDER_INSTRUCTIONS).toHaveLength(941)
+    expect(lines.filter((line) => line.startsWith('- '))).toHaveLength(9)
   })
 })
 

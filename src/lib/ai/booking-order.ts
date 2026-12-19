@@ -8,36 +8,43 @@
  * good: a client prompt that brings its own order (the demo's rule 1 asks for
  * the name first) must not matter.
  *
- * Copied by script from the agreed text, never retyped: this terminal shows
- * Arabic reversed, so it is checked by character count, not by reading.
- * Agreed text 692 characters; shipped 609, with two lines held back and the
- * list renumbered (sha256 4a05129dcf4e):
- * - the branch line, until the bot reads each branch's hours (the branches
- *   step): emitted now, it would suppress "which branch?" while the database
- *   holds one branch and the clinic has two;
- * - the service line, until a per-client setting says whether the service
- *   changes the duration or the price.
- * Code holds the same order: the appointment is complete with a day and a
- * time, and the name and then the mobile number are asked for by code, one at
- * a time (appointmentLine, nextQuestion).
+ * THE COPY OWNER'S TEXT OF 19 DECEMBER 2026, copied by script, never retyped.
+ * It replaces the order of October (day, hour, name, then number, one thing
+ * per message): the branch comes first when the business has more than one,
+ * then a day that branch works, then the hour, then the name and the mobile
+ * number together in one message.
+ *
+ * The first fixed rule is the branch line. Of the two the owner gave, this is
+ * the model's ("ask for the branch first"), not the system's: a wish to book
+ * that names no day is reported as no appointment, so the model writes that
+ * turn's reply and is the one who must ask. Once a day or a time is reported
+ * with no branch chosen, code asks instead (ask_branch, src/lib/ai/reply.ts).
+ *
+ * Code holds the same order: no day is checked before the branch is known,
+ * and the name and the mobile number are asked for together by code once the
+ * appointment is complete; only what is still missing is asked for
+ * (appointmentLine, nextQuestion).
  */
 export const BOOKING_ORDER_INSTRUCTIONS = `## ترتيب الحجز
 
 اجمع تفاصيل الموعد أولًا، ثم بيانات التواصل. لا تخلط بينهما.
 
-أولًا — تفاصيل الموعد، بهذا الترتيب:
-1. اليوم.
-2. الساعة.
+أولًا، تفاصيل الموعد بهذا الترتيب:
+1. الفرع، إذا كان للنشاط أكثر من فرع.
+2. اليوم، من أيام عمل هذا الفرع.
+3. الساعة.
 
-ثانيًا — بعد أن يكتمل الموعد ويُقبل:
-3. الاسم.
-4. رقم الموبايل.
+ثانيًا، بعد أن يكتمل الموعد ويُقبل:
+4. الاسم ورقم الموبايل معًا في رسالة واحدة.
 
 قواعد ثابتة:
-- اسأل عن شيء واحد في الرسالة الواحدة.
+- اسأل عن الفرع أولًا، قبل أي سؤال عن اليوم.
+- اسأل عن شيء واحد في الرسالة الواحدة، ما عدا الاسم ورقم الموبايل فيُطلبان معًا.
+- لا تسأل عن اليوم ولا تعرض أيامًا قبل معرفة الفرع إذا كان للنشاط أكثر من فرع.
+- إذا ذكر العميل يومًا لا يعمل فيه الفرع، فقل ذلك واعرض أقرب يومين متاحين في الرسالة نفسها.
 - لا تطلب الاسم ولا الرقم قبل أن يكتمل الموعد.
 - لا تسأل مرة أخرى عن شيء قاله العميل بالفعل.
-- إذا رُفض وقت لأنه خارج المواعيد، فالفرع والخدمة واليوم تبقى كما هي — اسأل عن الوقت وحده.
+- إذا رُفض وقت لأنه خارج المواعيد، فالفرع والخدمة واليوم تبقى كما هي، اسأل عن الوقت وحده.
 - لا تفترض يومًا ولا ساعة لم يذكرها العميل.
 - لا تؤكد الحجز ولا تقل إنه تم قبل أن يكتمل الموعد والاسم والرقم.
 
