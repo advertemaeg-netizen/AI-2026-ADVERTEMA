@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import ar from '../../messages/ar.json'
+import { withoutSpacedDashes as sent } from '@/lib/ai/dashes'
 import { formatAppointment } from '@/lib/ai/appointment'
 import { geminiText, mockGemini, seedClient, type GeminiCall } from '../harness/helpers'
 import { analyseTranscript, lastVisitorMessage, newVisitorId, openEveryDay, sendVisitorMessage } from './webhook'
@@ -80,7 +81,7 @@ describe('an empty reply from the model', () => {
     expect(completed.fallback).toBeUndefined()
     const at = await appointmentAt()
     expect(at).not.toBeNull()
-    expect(completed.reply).toBe(T.bookedConfirmed.replace('{time}', formatAppointment(at!, 'ar')))
+    expect(completed.reply).toBe(sent(T.bookedConfirmed.replace('{time}', formatAppointment(at!, 'ar'))))
     expect((await lastBotMessage()).metadata).not.toHaveProperty('fallback')
   })
 

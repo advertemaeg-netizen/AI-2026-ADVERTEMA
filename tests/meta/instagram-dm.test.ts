@@ -3,7 +3,7 @@ import { NextRequest } from 'next/server'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { POST } from '../../app/api/webhook/meta/route'
 import { buildSystemPrompt } from '@/lib/ai/bot'
-import { WHATSAPP_PLACEHOLDER_AR, WHATSAPP_UNSUPPORTED_AR } from '@/lib/meta/whatsapp-notices-ar'
+import { ATTACHMENT_IMAGE_AR, ATTACHMENT_OTHER_AR, WHATSAPP_PLACEHOLDER_AR } from '@/lib/meta/whatsapp-notices-ar'
 import type { BotSettingsInput } from '@/lib/types/bot-settings'
 import { flushAfter, graphCalls, mockGemini, mockGraph, seedClient, serviceClient, type GraphCall } from '../harness/helpers'
 import { botReply, geminiWorks } from '../leads/webhook'
@@ -286,8 +286,8 @@ describe('what a DM carries', () => {
 
     const rows = await rowsOf((await dmOf(channelId, person))!.id)
     expect(rows.filter((r) => r.role === 'user').map((r) => r.content).sort()).toEqual([WHATSAPP_PLACEHOLDER_AR.reel, WHATSAPP_PLACEHOLDER_AR.share, WHATSAPP_PLACEHOLDER_AR.unsupported].sort())
-    // Once per run: not again for the second and third in a row
-    expect(rows.filter((r) => r.role === 'assistant').map((r) => r.content)).toEqual([WHATSAPP_UNSUPPORTED_AR])
+    // Once per ten minutes: not again for the second and third in a row
+    expect(rows.filter((r) => r.role === 'assistant').map((r) => r.content)).toEqual([ATTACHMENT_OTHER_AR])
   })
 
   it('a story mention is left: claimed, not stored, not answered', async () => {
@@ -367,7 +367,7 @@ describe('Messenger, under the same rule', () => {
     const rows = await rowsOf(conversation!.id)
     expect(rows.filter((r) => r.role === 'user').map((r) => [r.content, r.metadata?.messenger_type])).toEqual([['السنة دي بتوجعني', 'image']])
     expect(rows.filter((r) => r.role === 'assistant')).toHaveLength(1)
-    expect(rows.some((r) => r.content === WHATSAPP_UNSUPPORTED_AR)).toBe(false)
+    expect(rows.some((r) => r.content === ATTACHMENT_IMAGE_AR)).toBe(false)
   })
 })
 

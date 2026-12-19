@@ -80,6 +80,42 @@ export function phoneLikeRuns(text: string): string[] {
     .filter((run) => run.replace(/\D/g, '').length >= MIN_PHONE_LIKE_DIGITS)
 }
 
+/**
+ * Every valid phone number in a text, in the order written, as E.164. A run
+ * of digits is first tried whole; a run that is not one number (two numbers
+ * with only a space or a dash between them read as one run of 22 digits) is
+ * split at its separators and read from the left, taking the longest
+ * stretch of groups that is a number. "01012345678 01112345678" holds two.
+ */
+export function validPhonesIn(text: string): string[] {
+  const found: string[] = []
+  const add = (phone: string | null) => {
+    if (phone && !found.includes(phone)) found.push(phone)
+  }
+  for (const run of phoneText(text).match(/(?:\+|00)?\d(?:[\s\-.()]{0,2}\d){5,}/g) ?? []) {
+    const whole = normalizePhone(run)
+    if (whole) {
+      add(whole)
+      continue
+    }
+    const groups = run.trim().split(/[\s\-.()]+/).filter(Boolean)
+    let i = 0
+    while (i < groups.length) {
+      let taken = 0
+      for (let j = groups.length; j > i; j--) {
+        const phone = normalizePhone(groups.slice(i, j).join(''))
+        if (phone) {
+          add(phone)
+          taken = j - i
+          break
+        }
+      }
+      i += taken || 1
+    }
+  }
+  return found
+}
+
 // "13-10-2026", "13.10", "13/10/2026", "2026-10-13": an answer to "which day?", not a phone number
 // "1900-500+200": a sum. A "+" after a digit, or any other operator; a leading "+" is a country code
 const ARITHMETIC = /\d\s*\+|[=*×÷]/

@@ -1,3 +1,5 @@
+import { withoutSpacedDashes } from '@/lib/ai/dashes'
+import { validPhonesIn } from '@/lib/phone'
 import { after } from 'next/server'
 import type { SupabaseClient } from '@supabase/supabase-js'
 import { aiFailureReason, replyModel, type ChatTurn } from '@/lib/ai/provider'
@@ -367,6 +369,8 @@ export async function replyToMessage({
         sourceMessageId: userMessage.id,
         contact: { ...previousContact, phone: early.state.phone },
         events: { name: 'none', phone: 'stored' },
+        // Two numbers in one message: the first is the lead's, the rest are kept beside it
+        otherPhones: validPhonesIn(message).filter((phone) => phone !== early.state.phone),
       })
     } catch (error) {
       console.error(`[${source}] saving the phone number failed`, errorForLog(error))
@@ -608,7 +612,10 @@ export async function replyToMessage({
           booking =
             (await confirmPending({ leads: store.leads, businessHours: branch?.schedule ?? null, contact })) ??
             (await appointmentOnRecord(store.leads))
-          if (booking.status === 'none') booking = ASK_DAY_AND_TIME
+          // Never the day before the branch (the booking order): with several branches and none chosen, the branch is asked first
+          if (booking.status === 'none') {
+            booking = severalBranches && !branch ? { status: 'ask_branch', day: null, branches: branches.map((b) => b.name) } : ASK_DAY_AND_TIME
+          }
         } else if (severalBranches && !branch) {
           // No day can be checked before the branch is known: what was said
           // is held, and named in the question
@@ -719,7 +726,7 @@ export async function replyToMessage({
       contact,
       contact_events: events,
     }
-    const language = replyLanguage(settings.language, message)
+    const language = replyLanguage(settings.language, message, visitorMessages)
     // A refusal names the branch when there is more than one to tell apart
     const rules: ReplyRules = { mode, nameStrictness: settings.name_strictness, branch: severalBranches ? (branch?.name ?? null) : null }
     reply = bookingFailed
@@ -813,6 +820,8 @@ export async function replyToMessage({
     // booking sentence, refusal, question or follow-up of code's makes the
     // empty reply correct, which is what the model is told it may be.
     if (!reply.trim()) throw new NoReplyError()
+    // The style rule on dashes, enforced where the text is final: what is stored is what is sent
+    reply = withoutSpacedDashes(reply)
   } catch (error) {
     console.error(`[${source}] AI reply failed`, errorForLog(error))
     // A failed reply (rate limit, timeout, 503) must not lose the lead: the

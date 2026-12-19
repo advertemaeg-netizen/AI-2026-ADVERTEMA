@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import ar from '../../messages/ar.json'
+import { withoutSpacedDashes as sent } from '@/lib/ai/dashes'
 import en from '../../messages/en.json'
 import {
   APPOINTMENT_INSTRUCTIONS,
@@ -38,6 +39,9 @@ const TOMORROW_7PM_TEXT = formatAppointment(TOMORROW_7PM, 'ar')
 const AT_7_TOMORROW = { day_type: 'tomorrow', hour: 7, period: 'evening' }
 const needs = (field: 'missingName' | 'missingNameAny' | 'missingPhone') =>
   APPOINTMENT.needDetails.replace('{time}', TOMORROW_7PM_TEXT).replace('{missing}', APPOINTMENT[field])
+/** Both still missing: asked for together, in one message (19 December 2026) */
+const needsBoth = (name: 'missingName' | 'missingNameAny') =>
+  APPOINTMENT.needDetails.replace('{time}', TOMORROW_7PM_TEXT).replace('{missing}', APPOINTMENT.listAnd.replace('{a}', APPOINTMENT[name]).replace('{b}', APPOINTMENT.missingPhone))
 
 const SETTINGS: BotSettingsInput = {
   system_prompt: 'You are the clinic assistant.',
@@ -114,8 +118,8 @@ describe('the model reports what the latest message says, and no more', () => {
 describe('one thing per message, in the order of the instruction', () => {
   const at = TOMORROW_7PM
 
-  it('asks for the name alone when both are missing, and for the number once the name is there', () => {
-    expect(appointmentLine({ status: 'needs_details', at, missing: ['name', 'phone'], handoff: false }, 'ar')).toBe(needs('missingName'))
+  it('asks for the name and the number together when both are missing, and for the number alone once the name is there', () => {
+    expect(appointmentLine({ status: 'needs_details', at, missing: ['name', 'phone'], handoff: false }, 'ar')).toBe(needsBoth('missingName'))
     expect(appointmentLine({ status: 'needs_details', at, missing: ['phone'], handoff: false }, 'ar')).toBe(needs('missingPhone'))
   })
 
@@ -205,7 +209,7 @@ describe('the questions after the time is held are code\'s', () => {
     return { say, leads }
   }
 
-  it('asks for the name, then the mobile number, then books: whatever the model writes in between', async () => {
+  it('asks for the name and the mobile number together, then for what is still missing, then books: whatever the model writes in between', async () => {
     chatModel({
       'book me tomorrow at 7 pm': botReply('Done, booked {{appointment}}. Your name and number?', AT_7_TOMORROW, null),
       // The model, which used to write this turn, asks for the number its own way
@@ -215,9 +219,9 @@ describe('the questions after the time is held are code\'s', () => {
     const { say, leads } = await visitor()
 
     // Any name the visitor gives, by default: asked for as just "your name"
-    expect(await say('book me tomorrow at 7 pm')).toBe(needs('missingNameAny'))
+    expect(await say('book me tomorrow at 7 pm')).toBe(needsBoth('missingNameAny'))
     expect(await say('Karim Samy')).toBe(needs('missingPhone'))
-    expect(await say('01002847901')).toBe(APPOINTMENT.bookedConfirmed.replace('{time}', TOMORROW_7PM_TEXT))
+    expect(await say('01002847901')).toBe(sent(APPOINTMENT.bookedConfirmed.replace('{time}', TOMORROW_7PM_TEXT)))
     const [lead] = await leads()
     expect(lead).toMatchObject({ name: 'Karim Samy', phone: '+201002847901' })
     expect(new Date(lead.appointment_at!).toISOString()).toBe(TOMORROW_7PM)

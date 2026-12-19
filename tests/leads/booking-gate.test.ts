@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import ar from '../../messages/ar.json'
+import { withoutSpacedDashes as sent } from '@/lib/ai/dashes'
 import { HELD_REQUEST_INSTRUCTIONS } from '@/lib/ai/appointment'
 import { geminiText, mockGemini, seedClient, type GeminiCall } from '../harness/helpers'
 import { analyseTranscript, botReply, lastVisitorMessage, newVisitorId, openEveryDay, sendVisitorMessage } from './webhook'
@@ -210,8 +211,8 @@ describe('no appointment without a name and a valid phone number', () => {
 
     const reply = await say('عايز أحجز بكرة الساعة 7 مساءً')
 
-    // One thing per message, the name first (the booking order)
-    expect(reply).toBe(APPOINTMENT.needDetails.replace('{time}', TOMORROW_7PM_TEXT).replace('{missing}', APPOINTMENT.missingName))
+    // The name and the number together, in one message (the booking order since 19 December 2026)
+    expect(reply).toBe(APPOINTMENT.needDetails.replace('{time}', TOMORROW_7PM_TEXT).replace('{missing}', APPOINTMENT.listAnd.replace('{a}', APPOINTMENT.missingName).replace('{b}', APPOINTMENT.missingPhone)))
     expect(reply).not.toContain('حجزتلك')
     expect(reply).not.toContain(APPOINTMENT.confirmed)
     const [lead] = await leads()
@@ -252,7 +253,7 @@ describe('no appointment without a name and a valid phone number', () => {
     expect(told).toEqual([false, true])
     // The question is answered, and the appointment is stated from the record
     expect(second).toBe(
-      `ابعت صورة الكارنيه والفريق هيرد عليك بالتغطية.\n${APPOINTMENT.bookedConfirmed.replace('{time}', TOMORROW_7PM_TEXT)}`
+      `ابعت صورة الكارنيه والفريق هيرد عليك بالتغطية.\n${sent(APPOINTMENT.bookedConfirmed.replace('{time}', TOMORROW_7PM_TEXT))}`
     )
     expect(second).not.toContain('مش متاح')
     const [lead] = await leads()
@@ -290,7 +291,7 @@ describe('no appointment without a name and a valid phone number', () => {
     const { say, leads } = await visitor()
     await say('كريم سامي، 01002847901')
 
-    expect(await say('بكرة الساعة 7 مساءً')).toBe(APPOINTMENT.bookedConfirmed.replace('{time}', TOMORROW_7PM_TEXT))
+    expect(await say('بكرة الساعة 7 مساءً')).toBe(sent(APPOINTMENT.bookedConfirmed.replace('{time}', TOMORROW_7PM_TEXT)))
     const [lead] = await leads()
     expect(lead).toMatchObject({ name: 'كريم سامي', phone: '+201002847901', status: 'appointment_booked' })
     expect(lead.ai_extracted_data).toMatchObject({ name_incomplete: false })
@@ -306,7 +307,7 @@ describe('no appointment without a name and a valid phone number', () => {
     const { say, leads } = await visitor()
     await say('كريم سامي، 01002847901')
 
-    expect(await say('بكرة الساعة 7 مساءً')).toBe(APPOINTMENT.bookedConfirmed.replace('{time}', TOMORROW_7PM_TEXT))
+    expect(await say('بكرة الساعة 7 مساءً')).toBe(sent(APPOINTMENT.bookedConfirmed.replace('{time}', TOMORROW_7PM_TEXT)))
     expect(instant((await leads())[0].appointment_at)).toBe(TOMORROW_7PM)
   })
 

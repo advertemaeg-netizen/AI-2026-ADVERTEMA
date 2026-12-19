@@ -51,8 +51,9 @@ describe('every shape a phone number arrives in', () => {
     ['a slash between the groups', '010/12345678', STORED],
     ['underscores between the groups', '010_1234_5678', STORED],
     ['Arabic commas between the groups', '010،1234،5678', STORED],
+    // Two numbers in one message: the first is the lead's (19 December 2026; it was read as one run of 22 digits and refused)
+    ['two numbers run together', '01012345678 01112345678', STORED],
     // Read, and not a number the team can reach: said so
-    ['two numbers run together', '01012345678 01112345678', 'rejected'],
     ['ten digits, the leading zero missing', '1012345678', 'rejected'],
   ])('%s', (_name, message, expected) => {
     expect(outcome(message)).toBe(expected)

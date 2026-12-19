@@ -3,7 +3,7 @@ import { NextRequest } from 'next/server'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { POST } from '../../app/api/webhook/meta/route'
 import { describeUrl, probeChannelIds, probeMediaDelivery, resetProbeCount, seenMedia, shapeOf } from '@/lib/meta/media-probe'
-import { WHATSAPP_UNSUPPORTED_AR } from '@/lib/meta/whatsapp-notices-ar'
+import { ATTACHMENT_VOICE_OFF_AR } from '@/lib/meta/whatsapp-notices-ar'
 import { flushAfter, graphCalls, mockGemini, mockGraph, seedClient, serviceClient } from '../harness/helpers'
 
 /**
@@ -291,7 +291,7 @@ describe('it never changes what a delivery does', () => {
     expect(response.status).toBe(200)
     const { data: conversations } = await service.from('conversations').select('id').eq('channel_id', channelId).returns<{ id: string }[]>()
     const { data: rows } = await service.from('messages').select('role, content').eq('conversation_id', conversations![0].id).order('seq', { ascending: true }).returns<{ role: string; content: string }[]>()
-    expect(rows!.map((r) => r.content)).toContain(WHATSAPP_UNSUPPORTED_AR)
+    expect(rows!.map((r) => r.content)).toContain(ATTACHMENT_VOICE_OFF_AR)
     expect(output.all()).not.toContain(TOKEN)
     expect(output.all()).not.toContain(MEDIA_ID)
   })

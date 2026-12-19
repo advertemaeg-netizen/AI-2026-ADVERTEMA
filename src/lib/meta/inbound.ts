@@ -4,6 +4,8 @@ import type { ContactState } from '@/lib/ai/contact'
 import { loadBotSettings } from '@/lib/ai/bot'
 import { conversationStore, insertBotReply, replyToMessage, type ReplyOutcome, type ReplyStore } from '@/lib/ai/reply'
 import { readVoiceNote } from '@/lib/meta/voice'
+import { maxDelayMs, replyDelay, showTyping, sleep } from '@/lib/meta/typing'
+import { fallbackKind, fallbackText, FALLBACK_WINDOW_MS, type FallbackKind } from '@/lib/meta/attachment-fallback'
 import { recordResult, type RowMetadata } from '@/lib/meta/delivery'
 import { fetchInstagramUsername, sendInstagramText, sendMessengerText, sendWhatsAppText, type SendResult } from '@/lib/meta/send'
 import type { InboundMedia, InboundMessengerEvent, InboundWhatsAppMessage } from '@/lib/meta/webhook'
@@ -14,7 +16,6 @@ import {
   WHATSAPP_HANDOFF_AR,
   WHATSAPP_PLACEHOLDER_AR,
   WHATSAPP_UNAVAILABLE_AR,
-  WHATSAPP_UNSUPPORTED_AR,
 } from '@/lib/meta/whatsapp-notices-ar'
 import { normalizePhone } from '@/lib/phone'
 import { errorForLog } from '@/lib/log'
@@ -327,8 +328,9 @@ async function handleInbound(supabase: SupabaseClient, channel: InboundChannel, 
     // A voice note, for a client who has switched voice on: read, and answered as if typed
     const voice = await understandVoice(supabase, channel, transport, message, conversationId, autoReply, placeholder.id)
     if (voice) return voice
-    // A person has the conversation: they can listen. Otherwise the bot says text only, once per run
-    const send = autoReply ? await notice(supabase, transport, channel.id, conversationId, message.from, 'unsupported', WHATSAPP_UNSUPPORTED_AR) : 'none'
+    // A person has the conversation: they can look. Otherwise the fallback, once per ten minutes, and the mark
+    const kind = fallbackKind(message.type)
+    const send = autoReply && kind ? await attachmentFallback(supabase, channel, transport, conversationId, message.from, kind) : 'none'
     console.info(`[${SOURCE}] not text`, { channelId: channel.id, conversationId, messageId: message.messageId, type: message.type, send })
     return { kind: 'not_text', type: message.type, conversationId, send }
   }
@@ -342,7 +344,9 @@ async function handleInbound(supabase: SupabaseClient, channel: InboundChannel, 
     .single<{ id: string }>()
   if (userMessageError) throw userMessageError
 
-  // Words that came with something the assistant has not read (an image, a file, a clip): it is told so
+  // Words that came with something the assistant has not read (an image, a file, a clip): it is told so,
+  // and a person is asked to look at what came with them. No fallback text: the words are answered
+  if (autoReply && fallbackKind(message.type)) await markAttachmentForPerson(supabase, channel, conversationId)
   return answerMessage(supabase, channel, transport, message, conversationId, autoReply, userMessage.id, text, { attachmentNotSeen: message.type !== 'text' })
 }
 
@@ -394,14 +398,15 @@ async function understandVoice(
     if (autoReply) {
       if (read.kind === 'fetch_failed') await conversationStore({ supabase, clientId: channel.client_id, conversationId, source: SOURCE }).markForPerson('media_failed')
       const reply =
-        read.kind === 'unsupported'
-          ? (['unsupported', WHATSAPP_UNSUPPORTED_AR] as const)
-          : read.kind === 'too_long'
+        read.kind === 'too_long'
             ? (['audio_too_long', AUDIO_TOO_LONG_AR] as const)
             : read.kind === 'unclear'
               ? (['unclear_audio', TRANSCRIPTION_FAILED_AR] as const)
               : (['media_failed', MEDIA_FETCH_FAILED_AR] as const)
-      send = await notice(supabase, transport, channel.id, conversationId, message.from, reply[0], reply[1])
+      send =
+        read.kind === 'unsupported'
+          ? await attachmentFallback(supabase, channel, transport, conversationId, message.from, 'voice')
+          : await notice(supabase, transport, channel.id, conversationId, message.from, reply[0], reply[1])
     }
     console.info(`[${SOURCE}] voice note not read`, { channelId: channel.id, conversationId, messageId: message.messageId, kind: read.kind, reason: read.reason, send })
     return { kind: 'not_text', type: message.type, conversationId, send }
@@ -437,6 +442,10 @@ async function answerMessage(
   text: string,
   options: { fromVoice?: boolean; attachmentNotSeen?: boolean }
 ): Promise<InboundDisposition> {
+  // Seen, then typing, while the model works (src/lib/meta/typing.ts): only where the bot is the one answering.
+  // Not awaited: a failed sender action never holds the reply, and it never throws
+  const startedAt = Date.now()
+  const typing = autoReply ? showTyping({ supabase, platform: transport.name, channelId: channel.id, to: message.from, messageId: message.messageId }) : null
   // The reply row is written by the pipeline; it is written as 'sending', and its id kept for the send's answer
   let replyRowId: string | null = null
   const store = trackedStore(
@@ -468,6 +477,9 @@ async function answerMessage(
   switch (outcome.kind) {
     case 'reply':
     case 'fallback':
+      // A person takes a moment to type: the pause is what is left of it after the model's own time
+      if (typing) await typing
+      if (maxDelayMs() > 0) await sleep(replyDelay(outcome.reply.length, Date.now() - startedAt))
       send = await sendRow(supabase, transport, channel.id, conversationId, replyRowId, message.from, outcome.reply)
       break
     case 'handoff':
@@ -573,11 +585,11 @@ async function sendRow(supabase: SupabaseClient, transport: Transport, channelId
   return result.kind
 }
 
-type Notice = 'handoff' | 'unavailable' | 'unsupported' | 'media_failed' | 'unclear_audio' | 'audio_too_long'
+type Notice = 'handoff' | 'unavailable' | 'unsupported' | 'attachment' | 'media_failed' | 'unclear_audio' | 'audio_too_long'
 
 /** Said every time it applies: each of these answers one voice note that failed, and a customer who sends it again is answered again, not met with silence */
 const ALWAYS_DUE: Notice[] = ['media_failed', 'unclear_audio', 'audio_too_long']
-type Outbound = { role: string; content: string; metadata: { notice?: string } | null }
+type Outbound = { role: string; content: string; created_at: string; metadata: { notice?: string } | null }
 
 /**
  * Whether a notice still has something to say, read from the conversation's
@@ -590,8 +602,10 @@ type Outbound = { role: string; content: string; metadata: { notice?: string } |
  *                voice note in a row); anything else said since means it is
  *                due again.
  */
-function stillDue(kind: Notice, outbound: Outbound[]) {
+function stillDue(kind: Notice, outbound: Outbound[], now = Date.now()) {
   if (ALWAYS_DUE.includes(kind)) return true
+  // The attachment fallback: once per conversation per ten minutes, whatever was said in between
+  if (kind === 'attachment') return !outbound.some((m) => m.metadata?.notice === 'attachment' && now - Date.parse(m.created_at) < FALLBACK_WINDOW_MS)
   for (const message of outbound) {
     const notice = message.metadata?.notice
     if (kind === 'handoff') {
@@ -609,7 +623,7 @@ function stillDue(kind: Notice, outbound: Outbound[]) {
 async function notice(supabase: SupabaseClient, transport: Transport, channelId: string, conversationId: string, to: string, kind: Notice, body: string): Promise<Sent> {
   const { data: outbound, error } = await supabase
     .from('messages')
-    .select('role, content, metadata')
+    .select('role, content, created_at, metadata')
     .eq('conversation_id', conversationId)
     .in('role', ['assistant', 'agent'])
     .order('seq', { ascending: false })
@@ -625,6 +639,36 @@ async function notice(supabase: SupabaseClient, transport: Transport, channelId:
     .single<{ id: string }>()
   if (insertError) throw insertError
   return sendRow(supabase, transport, channelId, conversationId, row.id, to, body)
+}
+
+/**
+ * What a customer is told when they send something the assistant cannot read
+ * (src/lib/meta/attachment-fallback.ts): the conversation is marked for a
+ * person (the bot stays on), and the fallback goes out once per ten minutes,
+ * in the conversation's language.
+ */
+async function attachmentFallback(supabase: SupabaseClient, channel: InboundChannel, transport: Transport, conversationId: string, to: string, kind: FallbackKind): Promise<Sent> {
+  await markAttachmentForPerson(supabase, channel, conversationId)
+  return notice(supabase, transport, channel.id, conversationId, to, 'attachment', fallbackText(kind, await conversationLanguage(supabase, channel.client_id, conversationId)))
+}
+
+/** media_failed is the reason the column allows for "look at what the customer sent": the attachment is not stored here */
+async function markAttachmentForPerson(supabase: SupabaseClient, channel: InboundChannel, conversationId: string) {
+  await conversationStore({ supabase, clientId: channel.client_id, conversationId, source: SOURCE }).markForPerson('media_failed')
+}
+
+/** The client's bot language; when it speaks both, the language of the customer's latest words, Arabic when there are none */
+async function conversationLanguage(supabase: SupabaseClient, clientId: string, conversationId: string): Promise<'ar' | 'en'> {
+  try {
+    const { language } = await loadBotSettings(supabase, clientId)
+    if (language !== 'both') return language
+    const { data } = await supabase.from('messages').select('content').eq('conversation_id', conversationId).eq('role', 'user').order('seq', { ascending: false }).limit(5).returns<{ content: string }[]>()
+    const spoken = (data ?? []).find((row) => /\p{L}/u.test(row.content))
+    return spoken && !/[؀-ۿ]/.test(spoken.content) ? 'en' : 'ar'
+  } catch (error) {
+    console.error(`[${SOURCE}] reading the conversation's language failed`, errorForLog(error))
+    return 'ar'
+  }
 }
 
 type OutboundRow = { id: string; content: string; metadata: RowMetadata | null }

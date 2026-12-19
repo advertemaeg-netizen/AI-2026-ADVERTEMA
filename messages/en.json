@@ -447,7 +447,7 @@
         "inactive": "Needs a reply: subscription inactive",
         "no_answer": "Needs a reply: missing answer",
         "send_failed": "Reply not delivered",
-        "media_failed": "Could not read attachment",
+        "media_failed": "The customer sent an image or file and needs a review from the team",
         "medical_image": "Medical image: for staff"
       },
       "banner": {

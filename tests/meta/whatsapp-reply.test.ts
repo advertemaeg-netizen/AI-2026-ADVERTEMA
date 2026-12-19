@@ -3,7 +3,7 @@ import { NextRequest } from 'next/server'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import ar from '../../messages/ar.json'
 import { POST } from '../../app/api/webhook/meta/route'
-import { WHATSAPP_HANDOFF_AR, WHATSAPP_PLACEHOLDER_AR, WHATSAPP_UNAVAILABLE_AR, WHATSAPP_UNSUPPORTED_AR } from '@/lib/meta/whatsapp-notices-ar'
+import { ATTACHMENT_IMAGE_AR, ATTACHMENT_OTHER_AR, ATTACHMENT_VOICE_OFF_AR, WHATSAPP_HANDOFF_AR, WHATSAPP_PLACEHOLDER_AR, WHATSAPP_UNAVAILABLE_AR } from '@/lib/meta/whatsapp-notices-ar'
 import { failRest, flushAfter, graphCalls, mockGemini, mockGraph, seedClient, serviceClient, type GeminiCall } from '../harness/helpers'
 import { analyseTranscript, botReply, openEveryDay } from '../leads/webhook'
 
@@ -275,18 +275,18 @@ describe('a message that is not text', () => {
     const [conversation] = await conversationOf(service, channelId)
     expect((await messagesOf(service, conversation.id)).map((m) => [m.role, m.content])).toEqual([
       ['user', WHATSAPP_PLACEHOLDER_AR.voice],
-      ['assistant', WHATSAPP_UNSUPPORTED_AR],
+      ['assistant', ATTACHMENT_VOICE_OFF_AR],
       ['user', WHATSAPP_PLACEHOLDER_AR.voice],
     ])
     expect(graphCalls).toHaveLength(1)
-    expect(graphCalls[0].body).toMatchObject({ to: SENDER, text: { body: WHATSAPP_UNSUPPORTED_AR } })
+    expect(graphCalls[0].body).toMatchObject({ to: SENDER, text: { body: ATTACHMENT_VOICE_OFF_AR } })
 
-    // A text in between is answered by the bot; the next voice note is a new run
+    // A text in between is answered by the bot; the next voice note is within the same ten minutes: still not told again
     await deliverText(phoneNumberId, 'طيب')
     await deliverMessage(phoneNumberId, voiceNote)
     const contents = (await messagesOf(service, conversation.id)).map((m) => m.content)
-    expect(contents.filter((c) => c === WHATSAPP_UNSUPPORTED_AR)).toHaveLength(2)
-    expect(contents.at(-3)).toBe('أهلاً بيك')
+    expect(contents.filter((c) => c === ATTACHMENT_VOICE_OFF_AR)).toHaveLength(1)
+    expect(contents.at(-2)).toBe('أهلاً بيك')
   })
 
   it('an image and a document are stored by kind; while a person has the conversation nothing is answered, they can look', async () => {
@@ -317,7 +317,7 @@ describe('a message that is not text', () => {
     const rows = await messagesOf(service, conversation.id)
     expect(rows[0]).toMatchObject({ role: 'user', content: 'كم سعر الكشف؟', metadata: { whatsapp_type: 'image' } })
     expect(rows[0].metadata).not.toHaveProperty('placeholder')
-    expect(rows.map((r) => r.content)).not.toContain(WHATSAPP_UNSUPPORTED_AR)
+    expect(rows.map((r) => r.content)).not.toContain(ATTACHMENT_IMAGE_AR)
     expect(rows.some((r) => r.role === 'assistant' && r.content === 'أهلاً بيك، تحت أمرك')).toBe(true)
   })
 
@@ -331,7 +331,7 @@ describe('a message that is not text', () => {
     const [conversation] = await conversationOf(service, channelId)
     expect((await messagesOf(service, conversation.id)).map((m) => [m.role, m.content])).toEqual([
       ['user', WHATSAPP_PLACEHOLDER_AR.video],
-      ['assistant', WHATSAPP_UNSUPPORTED_AR],
+      ['assistant', ATTACHMENT_OTHER_AR],
     ])
   })
 

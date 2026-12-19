@@ -9,7 +9,7 @@ import {
   TRANSCRIPTION_FAILED_AR,
   WHATSAPP_HANDOFF_AR,
   WHATSAPP_PLACEHOLDER_AR,
-  WHATSAPP_UNSUPPORTED_AR,
+  ATTACHMENT_VOICE_OFF_AR,
 } from '@/lib/meta/whatsapp-notices-ar'
 import { flushAfter, graphCalls, mockGemini, mockGraph, mockTranscription, seedClient, serviceClient, transcriptionAnswer, transcriptionCalls, type GeminiCall } from '../harness/helpers'
 import { analyseTranscript, botReply } from '../leads/webhook'
@@ -145,7 +145,7 @@ const systemPrompt = (call: GeminiCall) => (call.body.systemInstruction as { par
 // --- off ----------------------------------------------------------------------------------------
 
 describe('with the switch off (the default)', () => {
-  it('a voice note is stored as a placeholder and answered "text only", and nothing is fetched or transcribed: today’s behaviour exactly', async () => {
+  it('a voice note is stored as a placeholder, answered with the voice fallback and marked for a person, and nothing is fetched or transcribed', async () => {
     const { service, channelId, phoneNumberId } = await liveChannel({ voice: false })
     consoleOutput()
     models(() => botReply(REPLY, null, null))
@@ -156,11 +156,12 @@ describe('with the switch off (the default)', () => {
 
     const conversation = await conversationOf(service, channelId)
     const rows = await messagesOf(service, conversation.id)
-    expect(rows.map((r) => r.content)).toEqual([WHATSAPP_PLACEHOLDER_AR.voice, WHATSAPP_UNSUPPORTED_AR])
+    expect(rows.map((r) => r.content)).toEqual([WHATSAPP_PLACEHOLDER_AR.voice, ATTACHMENT_VOICE_OFF_AR])
     expect(rows[0].metadata).toMatchObject({ whatsapp_type: 'audio', placeholder: true })
     expect(graphCalls.filter((c) => !c.url.endsWith('/messages'))).toHaveLength(0)
     expect(transcriptionCalls).toHaveLength(0)
-    expect(conversation.needs_human_reason).toBeNull()
+    // Nobody was alerted before 19 December 2026: now a person is asked to listen, and the bot stays on
+    expect(conversation.needs_human_reason).toBe('media_failed')
   })
 })
 
@@ -394,14 +395,14 @@ describe('a voice note that cannot be read is always answered', () => {
     expect((await messagesOf(service, conversation.id))[0].content).toBe(WHATSAPP_PLACEHOLDER_AR.voice)
   })
 
-  it('a file that is not audio gets the existing "text only" reply', async () => {
+  it('a file that is not audio gets the voice fallback', async () => {
     const { phoneNumberId } = await liveChannel()
     consoleOutput()
     models(() => botReply(REPLY, null, null))
     graphWith(() => file(pdf()))
     mockTranscription(() => transcriptionAnswer(TRANSCRIPT))
     await deliver(phoneNumberId, voiceNote)
-    expect(sentTexts()).toEqual([WHATSAPP_UNSUPPORTED_AR])
+    expect(sentTexts()).toEqual([ATTACHMENT_VOICE_OFF_AR])
     expect(transcriptionCalls).toHaveLength(0)
   })
 

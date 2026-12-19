@@ -22,6 +22,11 @@ process.env.AI_EMBEDDING_PROVIDER = 'openai'
 process.env.OPENAI_EMBEDDING_MODEL = 'text-embedding-3-large'
 process.env.OPENAI_API_KEY = 'test-key'
 
+// No sender actions and no pause before a reply: every call to Meta is counted, and a pause would add seconds to each
+// test. tests/meta/typing.test.ts turns them on for itself
+process.env.BOT_TYPING_INDICATOR = 'off'
+process.env.BOT_TYPING_DELAY_MAX_MS = '0'
+
 vi.stubGlobal('fetch', harnessFetch)
 
 // after() needs a Next.js request scope; here its work is awaited by flushAfter()

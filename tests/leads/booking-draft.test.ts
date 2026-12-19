@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import ar from '../../messages/ar.json'
+import { withoutSpacedDashes as sent } from '@/lib/ai/dashes'
 import { geminiText, mockGemini, seedClient, type GeminiCall } from '../harness/helpers'
 import { analyseTranscript, botReply, lastVisitorMessage, newVisitorId, openEveryDay, sendVisitorMessage, setBranchHours } from './webhook'
 
@@ -108,7 +109,7 @@ describe('a partial booking is kept across messages, and a refusal narrows it', 
     const booked = await say('7 بالليل')
     afterTheDay.push(booked)
 
-    expect(booked).toBe(APPOINTMENT.bookedConfirmed.replace('{time}', 'الخميس 22 أكتوبر الساعة 7:00 مساءً'))
+    expect(booked).toBe(sent(APPOINTMENT.bookedConfirmed.replace('{time}', 'الخميس 22 أكتوبر الساعة 7:00 مساءً')))
     expect(await appointmentAt()).toEqual(['2026-10-22T16:00:00.000Z'])
     // Thursday was never asked for again once it was given
     for (const reply of afterTheDay) {
@@ -132,7 +133,7 @@ describe('a partial booking is kept across messages, and a refusal narrows it', 
     expect(asked).not.toContain('يوم إيه')
     expect(await appointmentAt()).toEqual([null])
 
-    expect(await say('7 بالليل')).toBe(APPOINTMENT.bookedConfirmed.replace('{time}', 'الخميس 22 أكتوبر الساعة 7:00 مساءً'))
+    expect(await say('7 بالليل')).toBe(sent(APPOINTMENT.bookedConfirmed.replace('{time}', 'الخميس 22 أكتوبر الساعة 7:00 مساءً')))
   })
 
   // Frozen eval, AM03, 18 October 2026: once day-only reports were allowed,
@@ -149,7 +150,7 @@ describe('a partial booking is kept across messages, and a refusal narrows it', 
     expect(await say('ينفع بكرة بالليل؟')).toBe(APPOINTMENT.askHour.replace('{day}', 'الاثنين 19 أكتوبر'))
     expect(await appointmentAt()).toEqual([null])
     // 9 alone could be either at a clinic open 8 to 10: "بالليل" settles it
-    expect(await say('الساعة 9')).toBe(APPOINTMENT.bookedConfirmed.replace('{time}', 'الاثنين 19 أكتوبر الساعة 9:00 مساءً'))
+    expect(await say('الساعة 9')).toBe(sent(APPOINTMENT.bookedConfirmed.replace('{time}', 'الاثنين 19 أكتوبر الساعة 9:00 مساءً')))
     expect(await appointmentAt()).toEqual(['2026-10-19T18:00:00.000Z'])
   })
 
@@ -165,7 +166,7 @@ describe('a partial booking is kept across messages, and a refusal narrows it', 
 
     // What is held is named: a visitor skimming the question sees the 5 it goes with
     expect(await say('عندكم حاجة الساعة 5 العصر؟')).toBe(APPOINTMENT.askDayAt.replace('{time}', '5:00 مساءً'))
-    expect(await say('الثلاثاء')).toBe(APPOINTMENT.bookedConfirmed.replace('{time}', 'الثلاثاء 20 أكتوبر الساعة 5:00 مساءً'))
+    expect(await say('الثلاثاء')).toBe(sent(APPOINTMENT.bookedConfirmed.replace('{time}', 'الثلاثاء 20 أكتوبر الساعة 5:00 مساءً')))
     expect(await appointmentAt()).toEqual(['2026-10-20T14:00:00.000Z'])
   })
 
@@ -182,7 +183,7 @@ describe('a partial booking is kept across messages, and a refusal narrows it', 
       APPOINTMENT.closedDay.replace('{day}', 'الجمعة').replace('{openDays}', 'السبت والأحد والاثنين والثلاثاء والأربعاء والخميس')
     )
     // Saturday 24 October at the 7 PM asked for with Friday
-    expect(await say('طب السبت')).toBe(APPOINTMENT.bookedConfirmed.replace('{time}', 'السبت 24 أكتوبر الساعة 7:00 مساءً'))
+    expect(await say('طب السبت')).toBe(sent(APPOINTMENT.bookedConfirmed.replace('{time}', 'السبت 24 أكتوبر الساعة 7:00 مساءً')))
     expect(await appointmentAt()).toEqual(['2026-10-24T16:00:00.000Z'])
   })
 })

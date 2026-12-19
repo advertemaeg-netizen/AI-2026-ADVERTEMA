@@ -80,6 +80,11 @@ export type LeadExtractedData = {
    */
   accepted_name?: string | null
   accepted_phone?: string | null
+  /**
+   * Other valid numbers the visitor wrote in the message that gave the phone (E.164). The first is the
+   * lead's phone; these are kept here and shown nowhere yet (leads.notes is the team's own field).
+   */
+  other_phones?: string[]
   service_requested?: string | null
   budget?: string | null
   branch?: string | null

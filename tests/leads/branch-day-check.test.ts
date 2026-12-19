@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import ar from '../../messages/ar.json'
+import { withoutSpacedDashes as sent } from '@/lib/ai/dashes'
 import type { Schedule } from '@/lib/ai/appointment'
 import { buildSystemPrompt } from '@/lib/ai/bot'
 import { branchInMessage, describeBranches, type BookingBranch } from '@/lib/ai/branches'
@@ -105,7 +106,7 @@ describe('a day is checked against the branch it is for', () => {
 
     // An open day goes on, checked: «عشان أحجزلك», not the request wording
     const asked = await say('الخميس')
-    expect(asked).toBe(T.needDetailsDay.replace('{day}', 'الخميس 22 أكتوبر').replace('{missing}', T.missingNameAny))
+    expect(asked).toBe(T.needDetailsDay.replace('{day}', 'الخميس 22 أكتوبر').replace('{missing}', T.listAnd.replace('{a}', T.missingNameAny).replace('{b}', T.missingPhone)))
     expect(await lead()).toMatchObject({ branch_id: mansoura, branch: 'فرع المنصورة', ai_appointment: { validated: true, day_only: true } })
   })
 
@@ -119,7 +120,7 @@ describe('a day is checked against the branch it is for', () => {
     const { say, lead } = await drAli()
 
     expect(await say('عايزه احجز الثلاثاء')).toBe(
-      T.askBranchForDay.replace('{day}', 'الثلاثاء 27 أكتوبر').replace('{branches}', 'فرع المنصورة أو فرع المنزلة')
+      sent(T.askBranchForDay.replace('{day}', 'الثلاثاء 27 أكتوبر').replace('{branches}', 'فرع المنصورة أو فرع المنزلة'))
     )
     expect((await lead())?.ai_appointment ?? null).toBeNull()
     // Closed there: refused, and only the day goes
@@ -137,7 +138,7 @@ describe('a day is checked against the branch it is for', () => {
     const { say, lead, manzala } = await drAli()
     await say('عايزه احجز الثلاثاء')
 
-    expect(await say('المنزلة')).toBe(T.needDetailsDay.replace('{day}', 'الثلاثاء 27 أكتوبر').replace('{missing}', T.missingNameAny))
+    expect(await say('المنزلة')).toBe(T.needDetailsDay.replace('{day}', 'الثلاثاء 27 أكتوبر').replace('{missing}', T.listAnd.replace('{a}', T.missingNameAny).replace('{b}', T.missingPhone)))
     expect(await lead()).toMatchObject({ branch_id: manzala, ai_appointment: { validated: true, pending: true } })
   })
 
@@ -183,7 +184,7 @@ describe('a statement is never sent twice in a row', () => {
     })
     const { say, lead, conversation } = await drAli({ branches: 'one' })
     await say('أنا كريم 01012345678')
-    expect(await say('عايز أحجز الخميس')).toBe(T.bookedDay.replace('{day}', 'الخميس 22 أكتوبر'))
+    expect(await say('عايز أحجز الخميس')).toBe(sent(T.bookedDay.replace('{day}', 'الخميس 22 أكتوبر')))
 
     const answered = await say(ASKED)
     expect(answered).toBe(T.onRecordDay.replace('{day}', 'الخميس 22 أكتوبر'))

@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import ar from '../../messages/ar.json'
+import { withoutSpacedDashes as sent } from '@/lib/ai/dashes'
 import { testBot } from '@/lib/actions/playground'
 import { geminiCalls, geminiError, geminiText, mockGemini, seedClient, serviceClient, type GeminiCall } from '../harness/helpers'
 import { analyseTranscript, botReply, newVisitorId, openEveryDay, sendVisitorMessage } from './webhook'
@@ -125,7 +126,7 @@ describe('an hour with no part of the day', () => {
 
     const [lead] = await leadsOf(seeded)
     expect(instant(lead.appointment_at)).toBe('2026-10-06T18:00:00.000Z')
-    expect(body.reply).toBe(TEXT.bookedConfirmed.replace('{time}', 'الثلاثاء 6 أكتوبر الساعة 9:00 مساءً'))
+    expect(body.reply).toBe(sent(TEXT.bookedConfirmed.replace('{time}', 'الثلاثاء 6 أكتوبر الساعة 9:00 مساءً')))
   })
 
   it.each([
@@ -154,7 +155,7 @@ describe('the playground', () => {
 
     expect(result).toMatchObject({
       ok: true,
-      reply: TEXT.bookedConfirmed.replace('{time}', 'الخميس 8 أكتوبر الساعة 6:00 مساءً'),
+      reply: sent(TEXT.bookedConfirmed.replace('{time}', 'الخميس 8 أكتوبر الساعة 6:00 مساءً')),
       simulatedAppointment: THURSDAY_6PM,
     })
     // The lead it would have written is in the browser's hands, not the database's

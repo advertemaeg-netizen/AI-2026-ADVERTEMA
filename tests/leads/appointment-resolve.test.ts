@@ -322,12 +322,12 @@ describe('a reply about a time that did not become an appointment', () => {
     )
   })
 
-  it('says what is missing when the name or the number is not on record, one at a time', () => {
+  it('says what is missing when the name or the number is not on record: both in one message when both are', () => {
     const at = '2026-10-08T15:00:00.000Z'
     const time = 'الخميس 8 أكتوبر الساعة 6:00 مساءً'
-    // One thing per message, the name first (the booking order): not the name and the number together
+    // The name and the number together, in one message (the booking order since 19 December 2026)
     expect(renderReply('حجزتلك {{appointment}}.', { status: 'needs_details', at, missing: ['name', 'phone'], handoff: false }, 'ar')).toBe(
-      T.needDetails.replace('{time}', time).replace('{missing}', T.missingName)
+      T.needDetails.replace('{time}', time).replace('{missing}', T.listAnd.replace('{a}', T.missingName).replace('{b}', T.missingPhone))
     )
     expect(renderReply('حجزتلك {{appointment}}.', { status: 'needs_details', at, missing: ['phone'], handoff: true }, 'ar')).toBe(
       T.needDetailsHandoff.replace('{time}', time)

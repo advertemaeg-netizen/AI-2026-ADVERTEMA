@@ -738,9 +738,12 @@ export function sameInstant(a: string | null | undefined, b: string | null | und
 export type ReplyLanguage = 'ar' | 'en'
 
 /** The language the system's own sentences use: the bot's, or the visitor's when it speaks both */
-export function replyLanguage(language: BotLanguage, lastUserMessage: string): ReplyLanguage {
+export function replyLanguage(language: BotLanguage, lastUserMessage: string, earlierMessages: string[] = []): ReplyLanguage {
   if (language !== 'both') return language
-  return /[؀-ۿ]/.test(lastUserMessage) ? 'ar' : 'en'
+  // A message with no letters (a number, an emoji) says nothing about the language: the latest
+  // message that has some does. A phone number alone once got the English refusal in an Arabic conversation
+  const spoken = /\p{L}/u.test(lastUserMessage) ? lastUserMessage : ([...earlierMessages].reverse().find((text) => /\p{L}/u.test(text)) ?? lastUserMessage)
+  return /[؀-ۿ]/.test(spoken) ? 'ar' : 'en'
 }
 
 const TEXTS = { ar: ar.botReplies.appointment, en: en.botReplies.appointment }
@@ -984,10 +987,10 @@ export function appointmentLine(outcome: BookingOutcome, language: ReplyLanguage
       if (outcome.missing.includes('time')) return t.askTime
       return outcome.time ? t.askDayAt.replace('{time}', formatHeldTime(outcome.time, language)) : t.askDay
     case 'needs_details': {
-      // One thing per message, the name before the number (the booking
-      // order): the next one is asked for once this one is on record
+      // The name and the number together, in one message (the booking order,
+      // 19 December 2026; it was one at a time): only what is still missing
       const name = rules.nameStrictness === 'single' ? t.missingNameAny : t.missingName
-      const missing = outcome.missing[0] === 'name' ? name : t.missingPhone
+      const missing = joinList(outcome.missing.map((detail) => (detail === 'name' ? name : t.missingPhone)), 'listAnd', language)
       if (dayOnly) {
         const day = formatVisitDay(outcome.at, language)
         if (outcome.handoff) return t.needDetailsDayHandoff.replace('{day}', day)

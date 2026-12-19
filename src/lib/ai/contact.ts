@@ -1,4 +1,4 @@
-import { isOnlyANumber, normalizePhone, phoneLikeRuns, toLatinDigits } from '@/lib/phone'
+import { isOnlyANumber, normalizePhone, phoneLikeRuns, toLatinDigits, validPhonesIn } from '@/lib/phone'
 import {
   APPOINTMENT_NAME_NOT_YET_AR,
   DAY_ONLY_NAME_NOT_YET_AR,
@@ -124,7 +124,8 @@ export function readContact(
   const events: ContactEvents = { name: 'none', phone: 'none' }
 
   const runs = phoneLikeRuns(message)
-  const valid = runs.map(normalizePhone).find(Boolean) ?? normalizePhone(isOnlyANumber(message) ? message : null)
+  // The first valid number is the lead's; others in the same message are ignored (the lead has one phone column)
+  const valid = validPhonesIn(message)[0] ?? normalizePhone(isOnlyANumber(message) ? message : null)
   const reported = (report?.phone ?? '').trim()
   // The model says a number was given and its digits are in the message, or
   // the message is nothing but a number

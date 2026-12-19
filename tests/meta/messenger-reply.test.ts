@@ -2,7 +2,7 @@ import { createHmac } from 'node:crypto'
 import { NextRequest } from 'next/server'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { POST } from '../../app/api/webhook/meta/route'
-import { WHATSAPP_HANDOFF_AR, WHATSAPP_PLACEHOLDER_AR, WHATSAPP_UNSUPPORTED_AR } from '@/lib/meta/whatsapp-notices-ar'
+import { ATTACHMENT_IMAGE_AR, WHATSAPP_HANDOFF_AR, WHATSAPP_PLACEHOLDER_AR } from '@/lib/meta/whatsapp-notices-ar'
 import { flushAfter, graphCalls, mockGemini, mockGraph, seedClient, serviceClient, type GeminiCall } from '../harness/helpers'
 import { analyseTranscript, botReply } from '../leads/webhook'
 
@@ -302,13 +302,13 @@ describe('what is not text', () => {
     const [conversation] = await conversationsOf(service, channelId)
     const rows = await rowsOf(service, conversation.id)
     expect(pairs(rows)).toEqual([
-      ['assistant', WHATSAPP_UNSUPPORTED_AR],
+      ['assistant', ATTACHMENT_IMAGE_AR],
       ['user', WHATSAPP_PLACEHOLDER_AR.image],
     ])
     // placeholder: nothing to read, so it never withholds the bot's reply to an earlier message (insert_bot_reply)
     expect(rows.find((m) => m.role === 'user')!.metadata).toEqual({ messenger_type: 'image', placeholder: true })
     expect(graphCalls).toHaveLength(1)
-    expect(graphCalls[0].body).toMatchObject({ recipient: { id: PSID }, message: { text: WHATSAPP_UNSUPPORTED_AR } })
+    expect(graphCalls[0].body).toMatchObject({ recipient: { id: PSID }, message: { text: ATTACHMENT_IMAGE_AR } })
   })
 
   it('a reaction is stored where an agent sees it, once however often Meta sends it, and never answered', async () => {

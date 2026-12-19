@@ -221,8 +221,9 @@ describe('the reply states only what is on record', () => {
       events: { name: 'none', phone: 'rejected' },
       visitorMessages: ['879995233130'],
     })
+    // S4 since 19 December 2026: asks again, and no longer recites the format
     expect(reply).toBe(T.phoneInvalid)
-    expect(reply).toContain('11 رقم ويبدأ بـ 01')
+    expect(reply).not.toMatch(/[a-z]/i)
   })
 
   it('stops asking after the second rejected number, and hands it to the team', () => {
@@ -233,7 +234,7 @@ describe('the reply states only what is on record', () => {
     const held: BookingOutcome = { status: 'needs_details', at: '2026-10-08T15:00:00.000Z', missing: ['name', 'phone'], handoff: false }
     const A = ar.botReplies.appointment
     expect(compose({ template: 'Got it, and your number?', outcome: held, events: { name: 'ask_again', phone: 'none' } })).toBe(
-      A.needDetails.replace('{time}', formatAppointment('2026-10-08T15:00:00.000Z', 'ar')).replace('{missing}', A.missingName)
+      A.needDetails.replace('{time}', formatAppointment('2026-10-08T15:00:00.000Z', 'ar')).replace('{missing}', A.listAnd.replace('{a}', A.missingName).replace('{b}', A.missingPhone))
     )
   })
 

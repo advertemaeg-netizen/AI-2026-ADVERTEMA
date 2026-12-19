@@ -69,3 +69,20 @@ export const MEDICAL_IMAGE_ACK_AR = "وصلتنا الصورة، شكرًا لح
 
 /** A view-once image does not open: send it the ordinary way */
 export const EPHEMERAL_MEDIA_AR = "الصور اللي بتتشاف مرة واحدة مش بتفتح عندنا. ممكن حضرتك تبعتها بالطريقة العادية؟"
+
+/**
+ * What a customer who sends something the assistant cannot read is told (19
+ * December 2026; S1, S2, S3 of the copy owner's brief, copied, never retyped).
+ * They replace "I only read written messages" (WHATSAPP_UNSUPPORTED_AR, no
+ * longer sent): the assistant never describes its own limits. Sent at most
+ * once per conversation per ten minutes (src/lib/meta/attachment-fallback.ts).
+ */
+
+/** An image */
+export const ATTACHMENT_IMAGE_AR = "وصلتني الصورة يا فندم وهعرضها على الفريق. لو حضرتك تكتبلي المطلوب أقدر أساعدك دلوقتي."
+
+/** A voice note the client has not switched voice on for */
+export const ATTACHMENT_VOICE_OFF_AR = "معلش يا فندم، مش قادر أسمع التسجيل دلوقتي. ممكن حضرتك تكتبلي المطلوب؟"
+
+/** A video, a file, a location, anything else */
+export const ATTACHMENT_OTHER_AR = "وصلني الملف يا فندم وهعرضه على الفريق. لو حضرتك تكتبلي المطلوب أقدر أساعدك دلوقتي."

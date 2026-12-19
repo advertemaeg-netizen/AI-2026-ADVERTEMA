@@ -1,4 +1,5 @@
 import 'server-only'
+import { STYLE_RULES } from '@/lib/ai/style-rules'
 import type { SupabaseClient } from '@supabase/supabase-js'
 import { embedQuery, embeddingModel, generateReply, replyModel, type ChatTurn } from '@/lib/ai/provider'
 import type { AiOperation } from '@/lib/ai/usage'
@@ -309,6 +310,7 @@ export function buildSystemPrompt(
           .join('\n\n')}`
       : "No knowledge base excerpts matched the visitor's latest message.",
     `Guidelines:\n${guidelines.join('\n')}`,
+    STYLE_RULES,
   ]
     .filter(Boolean)
     .join('\n\n')

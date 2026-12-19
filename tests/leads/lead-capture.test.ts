@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import ar from '../../messages/ar.json'
+import { withoutSpacedDashes as sent } from '@/lib/ai/dashes'
 import {
   DAY_ONLY_ORDER_INSTRUCTIONS,
   NO_BOOKING_INSTRUCTIONS,
@@ -103,12 +104,11 @@ describe('1. the name and the phone never depend on a switch', () => {
     expect((await rows())[0]).toMatchObject({ phone: STORED })
   })
 
-  it('asks for one missing detail at a time: never a list of them, so no joining word in any language', () => {
+  it('asks for the name and the number in one message when both are missing (19 December 2026; it was one at a time)', () => {
     const at = '2026-10-20T10:00:00.000Z'
     for (const mode of ['appointment', 'day_only'] as const) {
       const line = appointmentLine({ status: 'needs_details', at, missing: ['name', 'phone'], handoff: false }, 'ar', { mode, nameStrictness: 'single' })
-      expect(line).toContain(APPOINTMENT.missingNameAny)
-      expect(line).not.toContain(APPOINTMENT.missingPhone)
+      expect(line).toContain(APPOINTMENT.listAnd.replace('{a}', APPOINTMENT.missingNameAny).replace('{b}', APPOINTMENT.missingPhone))
     }
   })
 
@@ -120,7 +120,7 @@ describe('1. the name and the phone never depend on a switch', () => {
     const { say, rows } = await visitor({ bookingMode: 'none' })
 
     expect(await say('أنا كريم مصطفى')).not.toContain(CONTACT.followUp)
-    expect(await say(NUMBER)).toContain(CONTACT.followUp)
+    expect(await say(NUMBER)).toContain(sent(CONTACT.followUp))
     expect(await rows()).toEqual([expect.objectContaining({ name: 'كريم مصطفى', phone: STORED, appointment_at: null, is_complete: true })])
   })
 
@@ -187,7 +187,7 @@ describe('2. the lead is written as it arrives', () => {
     interceptRest({ path: '/leads', method: 'PATCH', times: 2 }, (passThrough) =>
       ++patches === 1 ? passThrough() : Response.json({ code: 'XX000', message: 'simulated database failure' }, { status: 500 })
     )
-    expect(await say('بكرة الساعة 5 العصر')).toBe(APPOINTMENT.bookingSaveFailed)
+    expect(await say('بكرة الساعة 5 العصر')).toBe(sent(APPOINTMENT.bookingSaveFailed))
     const [held] = await rows()
     expect(held.appointment_at).toBeNull()
     expect(held.booking_draft).toMatchObject({ day: { day_type: 'date' }, time: { hour: 5, period: 'afternoon' } })
@@ -197,7 +197,7 @@ describe('2. the lead is written as it arrives', () => {
     const [booked] = await rows()
     expect(booked.appointment_at).not.toBeNull()
     expect(booked.booking_draft).toBeNull()
-    expect(next).toBe(APPOINTMENT.bookedConfirmed.replace('{time}', formatAppointment(booked.appointment_at!, 'ar')))
+    expect(next).toBe(sent(APPOINTMENT.bookedConfirmed.replace('{time}', formatAppointment(booked.appointment_at!, 'ar'))))
   })
 })
 
@@ -276,7 +276,7 @@ describe('3. the booking shape is the business\'s', () => {
     expect(lead.ai_appointment).toMatchObject({ day_only: true })
     // Placed at the day's opening, not at the 5 the model reported
     expect(formatAppointment(lead.appointment_at!, 'en')).toMatch(/1:00 PM$/)
-    expect(reply).toBe(APPOINTMENT.bookedDay.replace('{day}', formatVisitDay(lead.appointment_at!, 'ar')))
+    expect(reply).toBe(sent(APPOINTMENT.bookedDay.replace('{day}', formatVisitDay(lead.appointment_at!, 'ar'))))
     expect(reply).not.toMatch(/\d{1,2}:\d{2}/)
   })
 
@@ -295,7 +295,7 @@ describe('3. the booking shape is the business\'s', () => {
     const [held] = await rows()
     const day = formatVisitDay(held.ai_appointment!.at as string, 'ar')
 
-    expect(asked).toBe(APPOINTMENT.needDetailsDayRequest.replace('{day}', day).replace('{missing}', APPOINTMENT.missingNameAny))
+    expect(asked).toBe(APPOINTMENT.needDetailsDayRequest.replace('{day}', day).replace('{missing}', APPOINTMENT.listAnd.replace('{a}', APPOINTMENT.missingNameAny).replace('{b}', APPOINTMENT.missingPhone)))
     expect(await say('أنا كريم مصطفى')).toContain(APPOINTMENT.needDetailsDayRequest.replace('{day}', day).replace('{missing}', APPOINTMENT.missingPhone))
 
     const recorded = await say(NUMBER)
@@ -323,7 +323,7 @@ describe('3. the booking shape is the business\'s', () => {
     const [lead] = await rows()
     const day = formatVisitDay(lead.appointment_at!, 'ar')
     expect(lead.ai_appointment).toMatchObject({ day_only: true, validated: true })
-    expect(booked).toBe(APPOINTMENT.bookedDay.replace('{day}', day))
+    expect(booked).toBe(sent(APPOINTMENT.bookedDay.replace('{day}', day)))
     expect(await say('كدا الحجز اتأكد ؟')).toBe(APPOINTMENT.onRecordDay.replace('{day}', day))
   })
 

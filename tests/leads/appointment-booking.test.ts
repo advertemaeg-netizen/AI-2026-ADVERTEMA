@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import ar from '../../messages/ar.json'
+import { withoutSpacedDashes as sent } from '@/lib/ai/dashes'
 import { geminiCalls, geminiText, mockGemini, seedClient, type GeminiCall } from '../harness/helpers'
 import { analyseTranscript, botReply, newVisitorId, openEveryDay, REPORTED_CONTACT, sendVisitorMessage } from './webhook'
 
@@ -10,7 +11,7 @@ const NOW = '2026-10-05T09:00:00.000Z'
 const THURSDAY_6PM = '2026-10-08T15:00:00.000Z'
 const THURSDAY_6PM_TEXT = 'الخميس 8 أكتوبر الساعة 6:00 مساءً'
 // What the visitor is told of an appointment the model reported: the system's sentence, never the model's
-const CONFIRMED = TEXT.bookedConfirmed.replace('{time}', THURSDAY_6PM_TEXT)
+const CONFIRMED = sent(TEXT.bookedConfirmed.replace('{time}', THURSDAY_6PM_TEXT))
 const REQUESTED = TEXT.bookedRequest.replace('{time}', THURSDAY_6PM_TEXT)
 
 beforeEach(() => {
@@ -328,7 +329,7 @@ describe('one appointment parser: the reply quotes the stored appointment', () =
     const moved = await book(seeded, 'خليها 7 بالليل', { visitorId, conversationId })
     expect(instant(moved.leads[0].appointment_at)).toBe('2026-10-08T16:00:00.000Z')
     expect(moved.leads[0]).toMatchObject({ appointment_confirmed: true })
-    expect(moved.reply).toBe(TEXT.bookedConfirmed.replace('{time}', 'الخميس 8 أكتوبر الساعة 7:00 مساءً'))
+    expect(moved.reply).toBe(sent(TEXT.bookedConfirmed.replace('{time}', 'الخميس 8 أكتوبر الساعة 7:00 مساءً')))
 
     // The team reschedules by hand: from now on the time is theirs
     const teamTime = '2026-10-10T08:00:00.000Z'

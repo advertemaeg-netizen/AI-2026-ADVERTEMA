@@ -191,6 +191,7 @@ export async function saveContact({
   contact,
   events,
   draft,
+  otherPhones = [],
 }: {
   leads: LeadsSink
   sourceMessageId: string | null
@@ -198,10 +199,17 @@ export async function saveContact({
   /** What this message did to the name and number: only something it gave opens a lead */
   events: ContactEvents
   draft?: BookingDraft | null
+  /** Other valid numbers in the message that gave the phone: kept in the lead's trace (other_phones) */
+  otherPhones?: string[]
 }): Promise<SavedRecord> {
   const rows = await leads.load()
   let open = rows.find((lead) => !isClosed(lead)) ?? null
-  const traced = { accepted_name: contact.name, accepted_phone: contact.phone, name_incomplete: contact.nameIncomplete }
+  const traced = {
+    accepted_name: contact.name,
+    accepted_phone: contact.phone,
+    name_incomplete: contact.nameIncomplete,
+    ...(otherPhones.length > 0 ? { other_phones: otherPhones } : {}),
+  }
   const draftPatch = draft === undefined ? {} : { booking_draft: draft }
 
   if (!open) {
