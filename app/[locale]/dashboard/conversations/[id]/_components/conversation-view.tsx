@@ -91,6 +91,7 @@ function fromRow(row: Record<string, unknown>): Message {
     messenger_type?: unknown
     instagram_type?: unknown
     image?: { summary?: unknown } | null
+    follow_up?: unknown
   } | null
   const type = (value: unknown) => (typeof value === 'string' ? value : null)
   return {
@@ -107,6 +108,7 @@ function fromRow(row: Record<string, unknown>): Message {
     messenger_type: type(metadata?.messenger_type),
     instagram_type: type(metadata?.instagram_type),
     image_summary: type(metadata?.image?.summary),
+    follow_up: typeof metadata?.follow_up === 'number' ? metadata.follow_up : null,
   }
 }
 
@@ -769,6 +771,10 @@ function MessageBubble({
         {message.role === 'assistant' && <Bot className="size-3.5" />}
         {senderLabel} · {time}
       </span>
+      {message.role === 'assistant' && typeof message.follow_up === 'number' && (
+        // Nobody asked for this message: the assistant sent it to a customer who had gone quiet
+        <span className="text-xs text-muted-foreground">{t('followUpLabel')}</span>
+      )}
       {message.transcript === true && (
         // The audio is not kept: this is all staff have of it, and it may be wrong
         <span className="inline-flex items-center gap-1 text-xs text-muted-foreground">

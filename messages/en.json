@@ -439,6 +439,7 @@
     }
   },
   "conversations": {
+    "followUpLabel": "Automatic follow-up",
     "stage": {
       "enquiry": "Enquiry",
       "numbers_sent": "Booking numbers sent",
@@ -801,6 +802,11 @@
     }
   },
   "botSettings": {
+    "followUpDelays": {
+      "3h": "3 hours",
+      "1h": "1 hour",
+      "30m": "30 minutes"
+    },
     "title": "{client} bot settings",
     "description": "Control the AI assistant’s personality, tone, messages and behaviour with website visitors.",
     "readOnly": "View only — contact an admin to change the bot settings.",
@@ -828,6 +834,9 @@
       "hoursMoved": "Opening hours are now set for each branch. Set them on the branches page."
     },
     "fields": {
+      "followUpSecond": "Send a second follow-up",
+      "followUpFirstDelay": "First follow-up after",
+      "followUpEnabled": "Follow up with customers who stopped answering",
       "systemPrompt": "System prompt (personality)",
       "tone": "Tone",
       "welcome_message": "Welcome message",
@@ -845,6 +854,8 @@
       "understandImages": "Understand images"
     },
     "hints": {
+      "followUpSecond": "One last message the same day if the customer still has not answered.",
+      "followUpEnabled": "When on, the assistant sends a short follow-up on Messenger and Instagram to a customer who asked, was answered, and stopped answering before leaving their details. It is sent only within the time Meta allows (24 hours from the customer’s last message), and each follow-up counts as one message from your plan.",
       "systemPrompt": "Describe who the assistant is, what it does, and what it must not do.",
       "welcome_message": "Shown as the first message in the website chat window.",
       "fallback_message": "Used when a visitor asks about something that isn’t in the business info or knowledge base.",
@@ -2252,6 +2263,7 @@
       "description": "Each kind of call’s share of the period’s cost.",
       "detail": "{requests, plural, one {# request} other {# requests}} · {tokens} tokens",
       "names": {
+        "follow_up": "Follow-up",
         "chat_reply": "Chat replies",
         "lead_analysis": "Lead analysis",
         "embedding": "Indexing and search (embedding)",

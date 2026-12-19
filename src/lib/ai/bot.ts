@@ -18,6 +18,8 @@ import { describeBranches, loadBookingBranches, type BookingBranch } from '@/lib
 import { describeContact, type ContactReport, type ContactState } from '@/lib/ai/contact'
 import {
   BOOKING_MODES,
+  DEFAULT_FOLLOW_UP_DELAY,
+  FOLLOW_UP_DELAYS,
   DEFAULT_SERVICE_UNAVAILABLE_MESSAGE,
   businessHoursSchema,
   effectiveBookingMode,
@@ -344,6 +346,9 @@ export async function loadBotSettings(supabase: SupabaseClient, clientId: string
     // Missing on a database that predates them: off, like the default
     understand_voice: row.understand_voice === true,
     understand_images: row.understand_images === true,
+    follow_up_enabled: row.follow_up_enabled === true,
+    follow_up_first_delay_minutes: (FOLLOW_UP_DELAYS as readonly number[]).includes(row.follow_up_first_delay_minutes) ? row.follow_up_first_delay_minutes : DEFAULT_FOLLOW_UP_DELAY,
+    follow_up_second: row.follow_up_second === true,
   }
 }
 

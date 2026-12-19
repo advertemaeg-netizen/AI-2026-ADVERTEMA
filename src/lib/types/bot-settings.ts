@@ -69,7 +69,17 @@ export const botSettingsSchema = z.object({
   // Off until a client switches them on: off is today's behaviour exactly (a voice note or an image is stored as a placeholder and answered "text only")
   understand_voice: z.boolean(),
   understand_images: z.boolean(),
+  // The automatic follow-up on Messenger and Instagram (src/lib/follow-up.ts): off until a client switches it on
+  follow_up_enabled: z.boolean(),
+  follow_up_first_delay_minutes: z.union([z.literal(30), z.literal(60), z.literal(180)]),
+  follow_up_second: z.boolean(),
 })
+
+/** How long after the assistant's last reply the first follow-up goes, in minutes, and the key each is labelled by (botSettings.followUpDelays) */
+export const FOLLOW_UP_DELAYS = [30, 60, 180] as const
+export type FollowUpDelay = (typeof FOLLOW_UP_DELAYS)[number]
+export const FOLLOW_UP_DELAY_KEY: Record<FollowUpDelay, '30m' | '1h' | '3h'> = { 30: '30m', 60: '1h', 180: '3h' }
+export const DEFAULT_FOLLOW_UP_DELAY: FollowUpDelay = 60
 
 export type BotSettingsInput = z.infer<typeof botSettingsSchema>
 export type BusinessHours = z.infer<typeof businessHoursSchema>

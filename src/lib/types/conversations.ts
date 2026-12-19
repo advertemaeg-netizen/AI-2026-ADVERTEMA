@@ -151,6 +151,8 @@ export type Message = {
   instagram_type?: string | null
   /** metadata.image.summary: the automatic one-sentence description of an image that was read (the image is not kept) */
   image_summary?: string | null
+  /** metadata.follow_up: the assistant sent this by itself, to a customer who had gone quiet (its number: 1 or 2) */
+  follow_up?: number | null
 }
 
 /**

@@ -58,6 +58,9 @@ const SETTINGS: BotSettingsInput = {
   name_strictness: 'two_parts',
   understand_voice: false,
   understand_images: false,
+  follow_up_enabled: false,
+  follow_up_first_delay_minutes: 60,
+  follow_up_second: false,
 }
 const CLIENT = { name: 'Clinic', industry: null, description: null }
 

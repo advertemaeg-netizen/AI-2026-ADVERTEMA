@@ -1,7 +1,7 @@
 import { after, type NextRequest } from 'next/server'
 import { createAdminClient } from '@/lib/supabase/admin'
 import { handleFacebookComment, handleInstagramComment, type CommentDisposition } from '@/lib/meta/comments'
-import { handleInboundInstagramEvent, handleInboundMessengerEvent, handleInboundWhatsAppMessage, isLive, type HandlerProgress, type InboundChannel } from '@/lib/meta/inbound'
+import { handleInboundInstagramEvent, handleInboundMessengerEvent, handleInboundWhatsAppMessage, isLive, noteAdReferral, type HandlerProgress, type InboundChannel } from '@/lib/meta/inbound'
 import { applyWhatsAppStatus, type StatusDisposition } from '@/lib/meta/delivery'
 import { pauseRemovedWaba } from '@/lib/meta/whatsapp-removal'
 import { claimMessages, completeMessages, releaseMessages, type MessageClaim } from '@/lib/meta/processed'
@@ -9,6 +9,7 @@ import {
   CHANNEL_TYPE,
   deliveryShape,
   droppedMessagingEvents,
+  inboundAdReferrals,
   inboundFacebookComments,
   inboundInstagramComments,
   inboundInstagramEvents,
@@ -82,6 +83,9 @@ export async function POST(request: NextRequest) {
   after(() => processDelivery(raw))
   return new Response(null, { status: 200 })
 }
+
+/** The referral shapes this process has logged: once per channel and kind is enough to read one */
+const referralShapesLogged = new Set<string>()
 
 /** What became of each inbound message id in a delivery */
 /** 'failed': the handler threw after it had written or sent something, and the claim stays. 'released': it threw before, and the claim was given back */
@@ -215,6 +219,20 @@ async function processDelivery(raw: Buffer) {
         console.error(`[webhook/meta] handling a ${shape.channel} event failed`, { channelId: mapped.channelId, messageId: event.claimId, error: errorForLog(error) })
         messages[event.claimId] = await afterFailure(supabase, fresh, event.claimId, progress, mapped.channelId)
       }
+    }
+
+    // AN AD STARTED THE CONVERSATION (inboundAdReferrals): marked on the conversation, after its
+    // message was handled so the conversation exists. Captured only. The referral's shape is
+    // logged once per kind by this process: key names and types, never a value
+    for (const referral of inboundAdReferrals(payload)) {
+      const mapped = clients[referral.pageId]
+      if (typeof mapped !== 'object') continue
+      const kind = `${shape.channel}:${referral.kind}`
+      if (!referralShapesLogged.has(kind)) {
+        referralShapesLogged.add(kind)
+        console.info('[webhook/meta] ad referral', JSON.stringify({ channel: shape.channel, kind: referral.kind, shape: referral.shape }))
+      }
+      await noteAdReferral(supabase, mapped.channelId, referral.from)
     }
 
     // COMMENTS, Instagram's and the Facebook Page's: each claimed in

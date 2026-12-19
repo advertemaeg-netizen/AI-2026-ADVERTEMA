@@ -1,6 +1,6 @@
 import { z } from 'zod'
 
-export const AI_USAGE_OPERATIONS = ['chat_reply', 'lead_analysis', 'embedding', 'playground', 'bot_preview', 'transcription', 'image_read'] as const
+export const AI_USAGE_OPERATIONS = ['chat_reply', 'lead_analysis', 'embedding', 'playground', 'bot_preview', 'transcription', 'image_read', 'follow_up'] as const
 export type AiUsageOperation = (typeof AI_USAGE_OPERATIONS)[number]
 
 /** Below this margin (share of the subscription's value) a client is flagged */

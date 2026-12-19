@@ -89,6 +89,7 @@ async function richClient(orgType: 'direct' | 'agency') {
     service.from('conversations').insert({ client_id: clientId, channel_id: website.id, contact_identifier: `c-${t}` }).select('id').single<{ id: string }>()
   )
   await ok(service.from('messages').insert({ conversation_id: conversation.id, role: 'user', content: 'hello' }).select('id').single())
+  await ok(service.from('conversation_follow_ups').insert({ conversation_id: conversation.id, client_id: clientId, number: 1, customer_message_seq: 1 }).select('id').single())
 
   const branch = await ok(service.from('branches').select('id').eq('client_id', clientId).limit(1).single<{ id: string }>())
   const lead = await ok(service.from('leads').insert({ client_id: clientId, name: `Lead ${t}`, branch_id: branch.id }).select('id').single<{ id: string }>())

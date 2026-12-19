@@ -635,6 +635,49 @@ export function droppedMessagingEvents(payload: unknown): MessagingDropReason[] 
   return out
 }
 
+/**
+ * A CONVERSATION AN AD STARTED (19 December 2026): CAPTURED, NOTHING ELSE.
+ * Meta allows a business seven days, not twenty-four hours, after the first
+ * message that follows a click on a Click-to-Messenger or Click-to-Direct ad.
+ * Nothing sends by that yet (src/lib/follow-up-timing.ts, AD_WINDOW_ENABLED):
+ * no real referral has been seen arrive here, and the subscriptions are as
+ * they were. This reads the two places the docs put one, so the day one does
+ * arrive its shape is on record and the conversation is marked:
+ *
+ *   on a message    event.message.referral, or event.referral beside a message
+ *   on its own      event.referral with no message (the thread existed already)
+ *
+ * It is an ad's when its source is ADS or it names an ad (ad_id, or
+ * ads_context_data). `shape` is the referral's key names and the types of
+ * their values, never a value: no ad id, no ref, no person.
+ */
+export type InboundAdReferral = { pageId: string; from: string; kind: 'message' | 'standalone'; shape: Record<string, string> }
+
+const typeName = (value: unknown) => (value === null ? 'null' : Array.isArray(value) ? 'array' : typeof value)
+
+export function inboundAdReferrals(payload: unknown): InboundAdReferral[] {
+  const body = isObject(payload) ? payload : {}
+  const object = text(body.object)
+  if (object !== 'page' && object !== 'instagram') return []
+  const out: InboundAdReferral[] = []
+  for (const entry of list(body.entry)) {
+    const pageId = text(entry.id)
+    if (!pageId) continue
+    for (const event of list(entry.messaging)) {
+      const from = isObject(event.sender) ? idOf(event.sender.id) : undefined
+      if (!from || from === pageId) continue
+      const message = isObject(event.message) ? event.message : null
+      if (message?.is_echo === true) continue
+      const referral = message && isObject(message.referral) ? message.referral : isObject(event.referral) ? event.referral : null
+      if (!referral) continue
+      const fromAd = text(referral.source)?.toUpperCase() === 'ADS' || 'ad_id' in referral || 'ads_context_data' in referral
+      if (!fromAd) continue
+      out.push({ pageId, from, kind: message ? 'message' : 'standalone', shape: Object.fromEntries(Object.keys(referral).sort().map((key) => [key, typeName(referral[key])])) })
+    }
+  }
+  return out
+}
+
 const idOf = (value: unknown) => (typeof value === 'string' ? value : typeof value === 'number' ? String(value) : undefined)
 
 /** The first attachment's payload.url, for an audio or an image only (a sticker is an image carrying a sticker_id, and is not read) */

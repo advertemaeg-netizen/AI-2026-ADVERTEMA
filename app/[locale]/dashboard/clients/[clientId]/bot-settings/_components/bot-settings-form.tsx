@@ -36,6 +36,8 @@ import {
   BOT_LANGUAGES,
   BOT_TONES,
   MESSAGE_MAX,
+  FOLLOW_UP_DELAYS,
+  FOLLOW_UP_DELAY_KEY,
   NAME_STRICTNESS,
   SYSTEM_PROMPT_MAX,
   botSettingsSchema,
@@ -303,6 +305,53 @@ export function BotSettingsForm({
                       <FieldDescription>{t('hints.understandImages')}</FieldDescription>
                     </FieldContent>
                     <Switch id="understand_images" checked={field.value} onCheckedChange={field.onChange} disabled={field.disabled} />
+                  </Field>
+                )}
+              />
+              <Controller
+                control={control}
+                name="follow_up_enabled"
+                render={({ field }) => (
+                  <Field orientation="horizontal">
+                    <FieldContent>
+                      <FieldLabel htmlFor="follow_up_enabled">{t('fields.followUpEnabled')}</FieldLabel>
+                      <FieldDescription>{t('hints.followUpEnabled')}</FieldDescription>
+                    </FieldContent>
+                    <Switch id="follow_up_enabled" checked={field.value} onCheckedChange={field.onChange} disabled={field.disabled} />
+                  </Field>
+                )}
+              />
+              <Controller
+                control={control}
+                name="follow_up_first_delay_minutes"
+                render={({ field }) => (
+                  <Field>
+                    <FieldLabel htmlFor="follow_up_first_delay_minutes">{t('fields.followUpFirstDelay')}</FieldLabel>
+                    <Select value={String(field.value)} onValueChange={(value) => field.onChange(Number(value))} disabled={field.disabled}>
+                      <SelectTrigger id="follow_up_first_delay_minutes" className="w-full sm:w-64">
+                        <SelectValue />
+                      </SelectTrigger>
+                      <SelectContent>
+                        {FOLLOW_UP_DELAYS.map((minutes) => (
+                          <SelectItem key={minutes} value={String(minutes)}>
+                            {t(`followUpDelays.${FOLLOW_UP_DELAY_KEY[minutes]}`)}
+                          </SelectItem>
+                        ))}
+                      </SelectContent>
+                    </Select>
+                  </Field>
+                )}
+              />
+              <Controller
+                control={control}
+                name="follow_up_second"
+                render={({ field }) => (
+                  <Field orientation="horizontal">
+                    <FieldContent>
+                      <FieldLabel htmlFor="follow_up_second">{t('fields.followUpSecond')}</FieldLabel>
+                      <FieldDescription>{t('hints.followUpSecond')}</FieldDescription>
+                    </FieldContent>
+                    <Switch id="follow_up_second" checked={field.value} onCheckedChange={field.onChange} disabled={field.disabled} />
                   </Field>
                 )}
               />

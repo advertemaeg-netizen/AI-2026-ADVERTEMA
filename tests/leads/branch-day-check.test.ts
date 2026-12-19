@@ -290,6 +290,9 @@ describe('the prompt states the branches\' hours, the record the booking is chec
       name_strictness: 'single',
       understand_voice: false,
       understand_images: false,
+      follow_up_enabled: false,
+      follow_up_first_delay_minutes: 60,
+      follow_up_second: false,
     }
     const prompt = buildSystemPrompt({ name: 'Dr.Ali', industry: null, description: null }, settings, [], new Date(NOW), null, false, branches)
     expect(prompt).toContain('فرع المنصورة: Sun 20:00–22:00')

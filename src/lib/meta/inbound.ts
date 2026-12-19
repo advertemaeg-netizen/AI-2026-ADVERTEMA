@@ -706,6 +706,58 @@ function trackedStore(base: ReplyStore, supabase: SupabaseClient, conversationId
   }
 }
 
+/**
+ * A message, or a referral on its own, said this person came from an ad
+ * (inboundAdReferrals): the conversation is marked with when. Captured only:
+ * nothing reads it to send yet. Their private-message conversation on this
+ * channel, if it exists: a referral with no message opens none.
+ */
+export async function noteAdReferral(supabase: SupabaseClient, channelId: string, contact: string): Promise<void> {
+  const { error } = await supabase.from('conversations').update({ ad_started_at: new Date().toISOString() }).eq('channel_id', channelId).eq('contact_identifier', contact).eq('thread', 'dm')
+  if (error) console.error(`[${SOURCE}] noting the ad a conversation came from failed`, { channelId, error: errorForLog(error) })
+}
+
+/**
+ * THE ASSISTANT WRITES FIRST: a follow-up to a customer who went quiet
+ * (src/lib/follow-up.ts), sent the way every reply of the bot's is. The row
+ * is written through insert_bot_reply against the customer's last message, so
+ * it is WITHHELD, never written, if they or a person at the business wrote
+ * in the meantime: the check and the insert are one statement under the
+ * conversation's lock. Then typing (no "seen": there is no new message to
+ * have seen), the send, and its result on the row, as for any reply.
+ * Messenger and Instagram only.
+ */
+export async function sendFollowUpMessage({
+  supabase,
+  channel,
+  conversationId,
+  to,
+  answers,
+  body,
+  metadata,
+}: {
+  supabase: SupabaseClient
+  channel: { id: string; type: 'facebook' | 'instagram' }
+  conversationId: string
+  /** The customer, as the transport identifies them (conversations.contact_identifier) */
+  to: string
+  /** The customer's last message: the follow-up is written only while it is still the last word from them or from a person */
+  answers: string
+  body: string
+  metadata: Record<string, unknown>
+}): Promise<{ kind: 'withheld'; by: string } | { kind: 'error' } | { kind: 'sent' | 'not_sent'; send: Sent; messageId: string }> {
+  const transport = channel.type === 'instagram' ? INSTAGRAM : MESSENGER
+  const { id, withheld, error } = await insertBotReply(supabase, conversationId, answers, { content: body, metadata: { ...metadata, transport: transport.name, send: sending(transport) } })
+  if (withheld) return { kind: 'withheld', by: withheld }
+  if (error || !id) {
+    console.error(`[${SOURCE}] writing the follow-up failed`, { channelId: channel.id, conversationId, error: errorForLog(error) })
+    return { kind: 'error' }
+  }
+  await showTyping({ supabase, platform: transport.name, channelId: channel.id, to, messageId: answers, seen: false })
+  const send = await sendRow(supabase, transport, channel.id, conversationId, id, to, body)
+  return { kind: send === 'sent' ? 'sent' : 'not_sent', send, messageId: id }
+}
+
 /** Sends a row already written as 'sending', and records what became of it */
 async function sendRow(supabase: SupabaseClient, transport: Transport, channelId: string, conversationId: string, rowId: string | null, to: string, body: string): Promise<Sent> {
   const result = await transport.send({ supabase, channelId, to, body })

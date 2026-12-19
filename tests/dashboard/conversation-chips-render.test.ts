@@ -206,3 +206,26 @@ describe('an image in the conversation', () => {
     expect(others).not.toContain(T.imageSummaryLabel)
   })
 })
+
+describe('a follow-up in the conversation', () => {
+  it('is labelled automatic, and an ordinary reply is not', async () => {
+    const { ConversationView } = await import('../../app/[locale]/dashboard/conversations/[id]/_components/conversation-view')
+    const view = (messages: Record<string, unknown>[]) =>
+      render(
+        createElement(ConversationView, {
+          initialConversation: conversation('enquiry', null),
+          initialMessages: messages,
+          reply: { blocked: null, windowEndsAt: null },
+          origin: null,
+          team: [],
+          leads: [],
+          canManage: true,
+          currentUserId: '00000000-0000-4000-8000-000000000009',
+        } as never)
+      )
+    const row = (extra: Record<string, unknown>) => ({ id: crypto.randomUUID(), conversation_id: '00000000-0000-4000-8000-000000000001', role: 'assistant', content: 'a message', sender_id: null, created_at: NOW, ...extra })
+
+    for (const number of [1, 2]) expect(view([row({ follow_up: number })])).toContain(T.followUpLabel)
+    expect(view([row({ follow_up: null }), row({}), row({ role: 'user', follow_up: 1 })])).not.toContain(T.followUpLabel)
+  })
+})

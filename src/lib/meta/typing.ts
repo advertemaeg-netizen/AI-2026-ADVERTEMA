@@ -83,7 +83,22 @@ async function post(url: string, token: string, body: Record<string, unknown>, c
  * PSID or an Instagram-scoped id), `messageId` the inbound message (WhatsApp
  * needs it).
  */
-export async function showTyping({ supabase, platform, channelId, to, messageId }: { supabase: SupabaseClient; platform: TypingPlatform; channelId: string; to: string; messageId: string }): Promise<void> {
+export async function showTyping({
+  supabase,
+  platform,
+  channelId,
+  to,
+  messageId,
+  seen = true,
+}: {
+  supabase: SupabaseClient
+  platform: TypingPlatform
+  channelId: string
+  to: string
+  messageId: string
+  /** false: typing only. A follow-up answers no new message, so there is nothing to mark seen */
+  seen?: boolean
+}): Promise<void> {
   if (!indicatorsOn()) return
   try {
     const { token, businessId } = await channelCredentials(supabase, channelId)
@@ -93,7 +108,7 @@ export async function showTyping({ supabase, platform, channelId, to, messageId 
       return
     }
     const url = `${platform === 'instagram' ? INSTAGRAM_GRAPH : GRAPH}/${businessId}/messages`
-    await post(url, token, { recipient: { id: to }, sender_action: 'mark_seen' }, channelId, 'mark_seen')
+    if (seen) await post(url, token, { recipient: { id: to }, sender_action: 'mark_seen' }, channelId, 'mark_seen')
     await post(url, token, { recipient: { id: to }, sender_action: 'typing_on' }, channelId, 'typing_on')
   } catch (cause) {
     console.warn('[meta/typing] failed', { channelId, cause: cause instanceof Error ? cause.name : String(cause) })

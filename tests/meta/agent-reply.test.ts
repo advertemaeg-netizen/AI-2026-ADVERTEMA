@@ -380,6 +380,9 @@ describe('the prompt says where the conversation is', () => {
     name_strictness: 'single',
     understand_voice: false,
     understand_images: false,
+    follow_up_enabled: false,
+    follow_up_first_delay_minutes: 60,
+    follow_up_second: false,
   }
 
   it('names the widget and its welcome message on the website only', () => {
