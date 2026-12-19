@@ -1,5 +1,6 @@
 import { getTranslations } from 'next-intl/server'
-import { Badge } from '@/components/ui/badge'
+import { badgeVariants } from '@/components/ui/badge'
+import { cn } from '@/lib/utils'
 import { Link } from '@/i18n/navigation'
 import {
   CONVERSATION_ALERTS,
@@ -38,12 +39,12 @@ export async function StatusFilter({
   }
   const chip = (key: string, value: string | null, label: string, count: number | undefined, selected: boolean) => (
     <li key={key}>
-      <Badge asChild variant={selected ? 'default' : 'outline'} className="h-7 px-3">
-        <Link href={href(value)} aria-current={selected ? 'true' : undefined}>
-          {label}
-          {format(count)}
-        </Link>
-      </Badge>
+      {/* The link wears the badge's classes itself. Not <Badge asChild>: Badge hands its slot two children (its glyph's
+          place and the link), and Radix's Slot throws on anything but one element: that took the inbox down on 19 December 2026 */}
+      <Link href={href(value)} aria-current={selected ? 'true' : undefined} data-slot="badge" className={cn(badgeVariants({ variant: selected ? 'default' : 'outline' }), 'h-7 px-3')}>
+        {label}
+        {format(count)}
+      </Link>
     </li>
   )
 
