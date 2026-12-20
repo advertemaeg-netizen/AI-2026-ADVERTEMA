@@ -447,7 +447,8 @@ export function inboundWhatsAppStatuses(payload: unknown): InboundWhatsAppStatus
  *   message   a person wrote to the Page: answered through the pipeline
  *   echo      the Page sent a message: ours (a reply we sent) or a person at
  *             the clinic answering from the Page inbox. Which, is decided by
- *             the ids we sent (inbound.ts), never by a field of the echo
+ *             what we sent, and on Messenger by its app_id too (handleEcho,
+ *             inbound.ts)
  *   reaction  a person reacted to a message: stored, never answered
  *
  * `claimId` is what processed_meta_messages records, so a retry does
@@ -483,6 +484,10 @@ export type InboundMessengerEvent =
       to: string
       type: string
       text?: string
+      /** The app that sent it (message.app_id). Documented for Messenger; Instagram's docs do not list it, so it may be absent */
+      appId?: string
+      /** When Meta says it was sent, in ms (the event's timestamp; one given in seconds is converted) */
+      sentAt?: number
     }
   | {
       kind: 'reaction'
@@ -528,7 +533,18 @@ function messagingEvents(payload: unknown, object: 'page' | 'instagram'): Inboun
         const textBody = typeof message.text === 'string' ? message.text : undefined
         if (message.is_echo === true) {
           if (!recipient || recipient === pageId) continue
-          out.push({ kind: 'echo', pageId, claimId: messageId, messageId, to: recipient, type, ...(textBody !== undefined ? { text: textBody } : {}) })
+          const appId = idOf(message.app_id)
+          out.push({
+            kind: 'echo',
+            pageId,
+            claimId: messageId,
+            messageId,
+            to: recipient,
+            type,
+            ...(textBody !== undefined ? { text: textBody } : {}),
+            ...(appId ? { appId } : {}),
+            ...(typeof event.timestamp === 'number' ? { sentAt: event.timestamp < 1e12 ? event.timestamp * 1000 : event.timestamp } : {}),
+          })
         } else {
           // A message from the Page itself without the echo flag is not a person writing to it
           if (!sender || sender === pageId) continue

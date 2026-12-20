@@ -13,8 +13,8 @@ import { analyseTranscript, botReply } from '../leads/webhook'
  * the reply goes back as a RESPONSE to the PSID. The notices are WhatsApp's
  * strings.
  *
- * The Page's echoes are told apart by what we sent, never by a field of the
- * echo: an echo carrying a mid we recorded is ours; one arriving before our
+ * The Page's echoes are told apart by our app id and by what we sent
+ * (echo-ours.test.ts has every case): an echo carrying a mid we recorded is ours; one arriving before our
  * send's answer is matched to the row still 'sending' with the same text;
  * anything else is a person at the clinic, stored as an agent message, and
  * the bot stands down. These tests do not read order from created_at (the
@@ -83,7 +83,7 @@ async function deliverText(pageId: string, text: string, mid = `m_${crypto.rando
   return { response, mid }
 }
 
-/** The Page sent a message: Meta's echo, with an app_id that must not decide anything */
+/** The Page sent a message: Meta's echo, with an app_id that is not ours, so what we sent decides */
 function deliverEcho(pageId: string, mid: string, text: string) {
   return deliver(pageId, [{ sender: { id: pageId }, recipient: { id: PSID }, timestamp: 1792569601000, message: { mid, is_echo: true, app_id: 1764087628157038, text } }])
 }

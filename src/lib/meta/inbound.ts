@@ -202,8 +202,8 @@ export function handleInboundWhatsAppMessage({
  * opener lands in the conversation the opener opened (the same key: the
  * commenter's id is the id their DM carries).
  *
- * ECHOES: OURS OR A PERSON'S AT THE CLINIC, BY THE IDS WE RECORDED, as on
- * Messenger (handleEcho), never by the payload. They arrive on this webhook
+ * ECHOES: OURS OR A PERSON'S AT THE CLINIC, BY WHAT WE RECORDED, as on
+ * Messenger (handleEcho), and by the text sent moments before. They arrive on this webhook
  * (the review clinic's log, 2026-11-08), our own opener among them, and the
  * id our send records was checked there to be the echo's mid. Ours is
  * ignored; anything else is a person answering from the Instagram app: it is
@@ -229,9 +229,8 @@ export async function handleInboundInstagramEvent({
 }): Promise<InboundDisposition> {
   if (!isLive(channel)) return { kind: 'inactive' }
   if (event.kind === 'echo') {
-    // Ours or a person's at the clinic, by the ids we recorded (handleEcho): the
-    // id our send records is the echo's mid, checked on the review clinic's log
-    // for the comment opener, 2026-11-08
+    // Ours or a person's at the clinic (handleEcho). The id our send records was the
+    // echo's mid on the review clinic's log, for the comment opener only (2026-11-08)
     const profileName = await nameInstagramConversation(supabase, channel, event.to)
     return handleEcho(supabase, channel, event, INSTAGRAM, progress, profileName ?? undefined)
   }
@@ -856,30 +855,57 @@ async function conversationLanguage(supabase: SupabaseClient, clientId: string, 
   }
 }
 
-type OutboundRow = { id: string; content: string; metadata: RowMetadata | null }
+type OutboundRow = { id: string; content: string; created_at: string; metadata: RowMetadata | null }
+
+/** The app id Meta puts on a message typed in the Page inbox (message_echoes reference, Graph v12.0+) */
+const PAGE_INBOX_APP_ID = '26390203743090'
+/** How far an echo's time may be from our row's for the same text to be the same message: the reply's pause, a send's two 15 s attempts, and room */
+const SAME_MESSAGE_MS = 2 * 60_000
+
+/** Whose app an echo says it came from. 'absent' is what Instagram's docs lead us to expect */
+function echoApp(appId: string | undefined): 'ours' | 'page_inbox' | 'other' | 'absent' {
+  if (!appId) return 'absent'
+  if (appId === process.env.META_APP_ID) return 'ours'
+  return appId === PAGE_INBOX_APP_ID ? 'page_inbox' : 'other'
+}
+
+/** A text as compared with its echo: composed form, no invisible direction marks, whitespace as single spaces */
+const comparable = (value: string) => value.normalize('NFC').replace(/[\u200b-\u200f\u202a-\u202e\u2060-\u2069\ufeff]/g, '').replace(/\s+/g, ' ').trim()
 
 /**
  * THE PAGE SENT A MESSAGE: OURS, OR A PERSON AT THE CLINIC'S.
  *
- * Ours is decided by what we sent, never by a field of the echo (its app_id
- * is one Meta might stop sending, or send for both):
- *   1. a row of the conversation carries the echo's mid as its sent id: ours.
- *   2. otherwise the send's answer has not been recorded yet (the echo can
- *      arrive first) or the send timed out after Meta took it: a row still
- *      'sending' or 'failed', with no id, whose text is the echo's text, is
- *      that message. It takes the mid, and is delivered. The text has to
- *      match as well as the send being in flight: a person typing in the
- *      inbox while our reply is on its way is a person, and their message
- *      must not be swallowed as ours.
- *   3. anything else is a person at the clinic. It is stored as an agent
- *      message, which hands the conversation to people (the
- *      sync_conversation_last_message trigger turns auto-reply off), exactly
- *      as a reply from the dashboard does. An echo to someone with no
- *      conversation yet (the clinic wrote first) opens one.
+ * Ours, when any of these holds:
+ *   1. MESSENGER ONLY: its app_id is our app's (META_APP_ID). Whatever our
+ *      app sends is stored where it is sent, so it is never stored again
+ *      here, with or without a row found below (which still takes the mid).
+ *      Until 20 December 2026 app_id decided nothing (01c0434: Meta might
+ *      stop sending it, or send ours on a person's message too). Messenger
+ *      documents it as the app that sent the message, with the Page inbox's
+ *      own id for what is typed there; dropped, the rules below decide.
+ *      Instagram documents none, so there the old reason stands: it is
+ *      logged and decides nothing, or a person's reply could be lost.
+ *   2. a row of the conversation carries the echo's mid as its sent id.
+ *   3. a row still 'sending' or 'failed', with no id, has the echo's text:
+ *      the echo came before the send's answer was recorded, or the send
+ *      timed out after Meta took it. The row takes the mid, and is
+ *      delivered.
+ *   4. a row we sent within SAME_MESSAGE_MS of the echo has its text, under
+ *      another id or none (20 December 2026). Until then the id was the only
+ *      test once the send was recorded, so an echo whose mid was not the id
+ *      we kept was filed as a person's, and the bot stood down. A send
+ *      retried after Meta had taken it leaves the same trace. Logged with
+ *      both ids.
+ * The text has to match in 3 and 4: a person typing while our reply is on
+ * its way is a person, and their message must not be swallowed as ours. An
+ * echo that says it was typed in the Page inbox (Messenger, as in 1) is never
+ * matched by text.
  *
- * Getting 1 or 2 wrong would file the bot's own reply as a person's and
- * silence the bot on the conversations it is answering: that is why the
- * intent is recorded before the send.
+ * Anything else is a person at the clinic. It is stored as an agent
+ * message, which hands the conversation to people (the
+ * sync_conversation_last_message trigger turns auto-reply off), exactly as a
+ * reply from the dashboard does. An echo to someone with no conversation yet
+ * (the clinic wrote first) opens one.
  */
 async function handleEcho(
   supabase: SupabaseClient,
@@ -891,10 +917,14 @@ async function handleEcho(
 ): Promise<InboundDisposition> {
   if (!isLive(channel)) return { kind: 'inactive' }
   const { conversationId } = await conversationFor(supabase, channel, echo.to, profileName)
+  const app = echoApp(echo.appId)
+  // Decides on Messenger only; logged on both, so what Instagram sends is known
+  const decidingApp = transport === MESSENGER ? app : 'absent'
+  const facts = { channelId: channel.id, conversationId, messageId: echo.messageId, app }
 
   const { data: rows, error } = await supabase
     .from('messages')
-    .select('id, content, metadata')
+    .select('id, content, created_at, metadata')
     .eq('conversation_id', conversationId)
     // A person's reply from the dashboard is sent by us too, and echoed like the bot's
     .in('role', ['assistant', 'agent'])
@@ -904,29 +934,36 @@ async function handleEcho(
   if (error) throw error
 
   if (rows.some((row) => row.metadata?.send?.messageId === echo.messageId)) {
-    console.info(`[${SOURCE}] echo of ours`, { channelId: channel.id, conversationId, messageId: echo.messageId })
+    console.info(`[${SOURCE}] echo of ours`, facts)
     return { kind: 'echo_ours', conversationId }
   }
 
   // Nothing was written up to here: only reads. What follows writes (HandlerProgress)
   if (progress) progress.touched = true
   const echoed = echo.text?.trim()
-  const inFlight = echoed
-    ? rows.find((row) => {
-        const send = row.metadata?.send
-        return (send?.state === 'sending' || send?.state === 'failed') && !send.messageId && row.content.trim() === echoed
-      })
-    : undefined
-  if (inFlight) {
+  const sameText = echoed && decidingApp !== 'page_inbox' ? rows.filter((row) => row.metadata?.send && comparable(row.content) === comparable(echoed)) : []
+  const echoedAt = echo.sentAt ?? Date.now()
+  const sentNear = (row: OutboundRow) => Math.abs(echoedAt - Date.parse(row.metadata?.send?.at ?? row.created_at)) <= SAME_MESSAGE_MS
+  const unsettled = sameText.find((row) => ['sending', 'failed'].includes(row.metadata?.send?.state ?? '') && !row.metadata?.send?.messageId)
+  const match = unsettled ?? sameText.find(sentNear)
+  if (match && !match.metadata?.send?.messageId) {
     // Delivered after all: a failure marker on it would be wrong
-    const rest: RowMetadata = { ...(inFlight.metadata ?? {}) }
+    const rest: RowMetadata = { ...(match.metadata ?? {}) }
     delete rest.delivery
     const { error: updateError } = await supabase
       .from('messages')
       .update({ metadata: { ...rest, send: { transport: transport.name, state: 'sent', messageId: echo.messageId } } })
-      .eq('id', inFlight.id)
+      .eq('id', match.id)
     if (updateError) throw updateError
-    console.info(`[${SOURCE}] echo of ours, before its send was recorded`, { channelId: channel.id, conversationId, messageId: echo.messageId })
+    console.info(`[${SOURCE}] echo of ours, before its send was recorded`, facts)
+    return { kind: 'echo_ours', conversationId }
+  }
+  if (match) {
+    console.warn(`[${SOURCE}] echo of ours, under another id`, { ...facts, recordedId: match.metadata?.send?.messageId })
+    return { kind: 'echo_ours', conversationId }
+  }
+  if (decidingApp === 'ours') {
+    console.warn(`[${SOURCE}] echo of ours by its app, with no row of it`, facts)
     return { kind: 'echo_ours', conversationId }
   }
 
@@ -935,6 +972,6 @@ async function handleEcho(
     .from('messages')
     .insert({ conversation_id: conversationId, role: 'agent', content, metadata: { transport: transport.name, echo: true, messageId: echo.messageId, [`${transport.name}_type`]: echo.type } })
   if (insertError) throw insertError
-  console.info(`[${SOURCE}] echo of a person at the clinic`, { channelId: channel.id, conversationId, messageId: echo.messageId })
+  console.info(`[${SOURCE}] echo of a person at the clinic`, facts)
   return { kind: 'echo_agent', conversationId }
 }
